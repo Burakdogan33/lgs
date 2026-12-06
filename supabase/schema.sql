@@ -179,11 +179,27 @@ create policy "konuşma: herkes okur" on public.lines for select to authenticate
 drop policy if exists "konuşma: yönetici yazar" on public.lines;
 create policy "konuşma: yönetici yazar" on public.lines for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
+-- Cümle çevirisi: kelime ısınmasından sonra Türkçe cümleyi İngilizce kur ----
+create table if not exists public.sentences (
+  id bigserial primary key,
+  question_id bigint not null references public.questions(id) on delete cascade,
+  position smallint not null default 0,
+  tr text not null,
+  en text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists sentences_q_idx on public.sentences (question_id, position);
+alter table public.sentences enable row level security;
+drop policy if exists "cümle: herkes okur" on public.sentences;
+create policy "cümle: herkes okur" on public.sentences for select to authenticated using (true);
+drop policy if exists "cümle: yönetici yazar" on public.sentences;
+create policy "cümle: yönetici yazar" on public.sentences for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
 -- Tablo izinleri: yeni Supabase projeleri tabloları otomatik açmıyor.
 -- Kimin neyi göreceğini yukarıdaki güvenlik kuralları (RLS) belirler.
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on public.profiles, public.questions, public.attempts,
-  public.vocab, public.vocab_attempts, public.lines to authenticated;
+  public.vocab, public.vocab_attempts, public.lines, public.sentences to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
 
 -- Soru resimleri (Storage) ----------------------------------------------

@@ -223,11 +223,14 @@ function renderHome() {
 async function startQuiz(title, list) {
   if (!list.length) return toast('Burada çözülecek soru yok.');
   const ids = list.map(q => q.id);
-  const [v, pool, ln] = await Promise.all([
+  const [v, pool, ln, sn] = await Promise.all([
     sb.from('vocab').select('id,question_id,position,word,meaning').in('question_id', ids),
     sb.from('vocab').select('question_id,meaning').limit(3000),
-    sb.from('lines').select('id,question_id,position,speaker,quote,options,answer').in('question_id', ids)
+    sb.from('lines').select('id,question_id,position,speaker,quote,options,answer').in('question_id', ids),
+    sb.from('sentences').select('id,question_id,position,tr,en').in('question_id', ids)
   ]);
+  const sents = {};
+  (sn.data || []).sort((a, b) => a.position - b.position).forEach(x => (sents[x.question_id] ||= []).push(x));
   const lines = {};
   (ln.data || []).sort((a, b) => a.position - b.position).forEach(l => (lines[l.question_id] ||= []).push(l));
   const vocab = {};
@@ -235,7 +238,7 @@ async function startQuiz(title, list) {
   // Turkish: burak wants a single rule question per question
   Object.keys(vocab).forEach(id => { if (subjOfQ(+id) === 'turkce') vocab[id] = vocab[id].slice(0, WARM_TR); });
   const meanings = poolBySubject([...(v.data || []), ...(pool.data || [])]);
-  S.quiz = { title, list: ids, i: 0, sel: null, res: {}, vocab, meanings, warm: {}, vres: {}, lines, talk: {}, tried: {} };
+  S.quiz = { title, list: ids, i: 0, sel: null, res: {}, vocab, meanings, warm: {}, vres: {}, lines, talk: {}, tried: {}, sents, sst: {} };
   renderQuestion();
 }
 
@@ -274,7 +277,7 @@ function renderWarm(q) {
     }).join('')}</div>
     <div class="sheet-foot">
       <button class="btn ghost" id="quit">Ana sayfa</button>
-      ${done ? `<button class="btn" id="wnext">${lastWord ? 'Soruya geç' : 'Sonraki kelime'}</button>` : ''}
+      ${done ? `<button class="btn" id="wnext">${lastWord ? (z.sents[q.id]?.length ? 'Cümle çevirisine geç' : 'Soruya geç') : 'Sonraki kelime'}</button>` : ''}
     </div>
   </article>`;
   app.querySelectorAll('.opt:not(:disabled)').forEach(b => b.onclick = () => {
@@ -294,6 +297,7 @@ function renderQuestion() {
   const z = S.quiz, q = S.questions.find(x => x.id === z.list[z.i]);
   const r = z.res[q.id];
   if (!r && z.vocab[q.id]?.length && z.warm[q.id]?.i !== 'done') return renderWarm(q);
+  if (!r && z.sents[q.id]?.length && !z.sst[q.id]?.done) return renderSent(q);
   const track = z.list.map((id, k) => {
     const rr = z.res[id];
     const cls = rr ? (rr.correct == null ? 'w' : rr.correct ? 'o' : 'x') : '';
@@ -351,6 +355,40 @@ function renderQuestion() {
   if (rt) rt.onclick = () => { z.tried[q.id] = r.chosen; delete z.res[q.id]; z.sel = null; renderQuestion(); };
   const tk = document.getElementById('talk');
   if (tk) tk.onclick = () => renderTalk(q);
+  window.scrollTo({ top: 0 });
+}
+
+// After the word warm-up: build the English sentence for a simple Turkish one, from shuffled word tiles
+const sentTokens = en => en.replace(/[.!?,]/g, '').split(/\s+/).filter(Boolean)
+  .map((t, i) => i === 0 && !/^I($|')/.test(t) ? t[0].toLowerCase() + t.slice(1) : t);
+const sentNorm = a => a.join(' ').toLowerCase();
+function renderSent(q) {
+  const z = S.quiz, ss = z.sents[q.id], st = z.sst[q.id] ||= { i: 0, built: [], ok: null, res: [] };
+  const s = ss[st.i], toks = sentTokens(s.en);
+  st.bank ||= shuffle(toks.map((t, k) => k));
+  const checked = st.ok != null, last = st.i === ss.length - 1;
+  app.innerHTML = `
+  <article class="sheet warm">
+    <div class="sheet-head"><span>Cümle çevirisi · soru ${z.i + 1}</span><span>${st.i + 1}/${ss.length}</span></div>
+    <div class="track" aria-hidden="true">${ss.map((x, k) => `<span class="${st.res[k] == null ? '' : st.res[k] ? 'o' : 'x'} ${k === st.i ? 'cur' : ''}"></span>`).join('')}</div>
+    <p class="talkq" style="margin-top:16px">Bu cümleyi İngilizceye çevir:</p>
+    <blockquote class="quote">${esc(s.tr)}</blockquote>
+    <div class="built ${checked ? (st.ok ? 'ok' : 'bad') : ''}" aria-label="Kurduğun cümle">${st.built.length ? st.built.map((k, j) => `<button class="tile" data-j="${j}" ${checked ? 'disabled' : ''}>${esc(toks[k])}</button>`).join('') : '<span class="muted small">Aşağıdaki kelimelere sırayla dokun</span>'}</div>
+    <div class="bank">${st.bank.map(k => `<button class="tile" data-k="${k}" ${st.built.includes(k) || checked ? 'disabled' : ''}>${esc(toks[k])}</button>`).join('')}</div>
+    ${checked ? `<div class="verdict ${st.ok ? 'ok' : 'bad'}"><b>${st.ok ? 'Doğru!' : 'Olmadı.'}</b><p>${st.ok ? esc(s.en) : `Doğrusu: ${esc(s.en)}`}</p></div>` : ''}
+    <div class="sheet-foot">
+      <button class="btn ghost" id="quit">Ana sayfa</button>
+      ${checked ? `<button class="btn" id="snext">${last ? 'Soruya geç' : 'Sonraki cümle'}</button>`
+        : `<span><button class="btn ghost" id="sclear" ${st.built.length ? '' : 'disabled'}>Temizle</button> <button class="btn" id="scheck" ${st.built.length === toks.length ? '' : 'disabled'}>Kontrol et</button></span>`}
+    </div>
+  </article>`;
+  app.querySelectorAll('.bank .tile:not(:disabled)').forEach(b => b.onclick = () => { st.built.push(+b.dataset.k); renderSent(q); });
+  app.querySelectorAll('.built .tile:not(:disabled)').forEach(b => b.onclick = () => { st.built.splice(+b.dataset.j, 1); renderSent(q); });
+  document.getElementById('quit').onclick = () => renderHome();
+  const cl = document.getElementById('sclear'); if (cl) cl.onclick = () => { st.built = []; renderSent(q); };
+  const ck = document.getElementById('scheck'); if (ck) ck.onclick = () => { st.ok = sentNorm(st.built.map(k => toks[k])) === sentNorm(toks); st.res[st.i] = st.ok; renderSent(q); };
+  const nx = document.getElementById('snext');
+  if (nx) nx.onclick = () => { if (last) { st.done = true; renderQuestion(); } else { st.i++; st.built = []; st.ok = null; st.bank = null; renderSent(q); } };
   window.scrollTo({ top: 0 });
 }
 

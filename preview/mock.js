@@ -23,6 +23,10 @@ window.LGS_CONFIG = { supabaseUrl: 'preview', supabaseAnonKey: 'preview' };
       ...[['be crazy about', 'bir şeye bayılmak'], ['can\'t stand', 'dayanamamak, hiç sevmemek'], ['don\'t mind', 'sorun etmemek'], ['chores', 'ev işleri'], ['enjoy', 'keyif almak']].map(([word, meaning], i) => ({ id: 110 + i, question_id: 8, position: i, word, meaning, source: i === 3 ? 'ek' : 'liste' })),
       ...[['reliable', 'güvenilir'], ['honest', 'dürüst'], ['generous', 'cömert'], ['selfish', 'bencil'], ['supportive', 'destekleyici']].map(([word, meaning], i) => ({ id: 120 + i, question_id: 3, position: i, word, meaning, source: 'liste' }))
     ],
+    sentences: [
+      { id: 950, question_id: 3, position: 0, tr: 'Büyükannemleri ziyaret etmeliyim.', en: 'I have to visit my grandparents.' },
+      { id: 951, question_id: 3, position: 1, tr: 'Partine gelemem.', en: "I can't come to your party." }
+    ],
     lines: [
       { id: 900, question_id: 3, position: 0, speaker: 'Mia', quote: 'Would you like to come to my party on Saturday?', options: ['Cumartesi partime gelmek ister misin?', 'Cumartesi partiye gittin mi?', 'Cumartesi bana yardım eder misin?', 'Partiyi neden cumartesi yapıyoruz?'], answer: 0 },
       { id: 901, question_id: 3, position: 1, speaker: 'Tom', quote: 'I have to visit my grandparents.', options: ['Büyükannemlere gittim.', 'Büyükannemleri ziyaret etmem gerekiyor.', 'Büyükannem partiye gelecek.', 'Büyükannemi aramalıyım.'], answer: 1 }

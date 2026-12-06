@@ -156,6 +156,13 @@ h3{font:600 16px/1.3 "Barlow Semi Condensed",sans-serif;margin:16px 0 6px}
 .goal .bar{height:12px}
 .streak{color:var(--form)}
 .goalrow+.goalrow{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
+.built{min-height:56px;margin:0 16px 12px;padding:10px;border:2px dashed var(--line);border-radius:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.built.ok{border-color:var(--ok);background:var(--oksoft)}
+.built.bad{border-color:var(--bad);background:var(--badsoft)}
+.bank{display:flex;flex-wrap:wrap;gap:8px;margin:0 16px 16px}
+.tile{font:500 17px/1 "Barlow",sans-serif;padding:10px 14px;border:2px solid var(--form);border-radius:10px;background:var(--paper);color:var(--ink);cursor:pointer}
+.tile:disabled{opacity:.35;cursor:default}
+.built .tile:disabled{opacity:1}
 
 .pvnote{background:#1c1a1d;color:#fff;text-align:center;font-size:14px;padding:6px 12px}</style>
 </head>
@@ -193,6 +200,10 @@ window.LGS_CONFIG = { supabaseUrl: 'preview', supabaseAnonKey: 'preview' };
       ...[['prefer', 'tercih etmek'], ['reading', 'okumak, okuma'], ['watch', 'izlemek'], ['free time', 'boş zaman'], ['hobby', 'hobi, uğraş']].map(([word, meaning], i) => ({ id: 100 + i, question_id: 7, position: i, word, meaning, source: 'liste' })),
       ...[['be crazy about', 'bir şeye bayılmak'], ['can\'t stand', 'dayanamamak, hiç sevmemek'], ['don\'t mind', 'sorun etmemek'], ['chores', 'ev işleri'], ['enjoy', 'keyif almak']].map(([word, meaning], i) => ({ id: 110 + i, question_id: 8, position: i, word, meaning, source: i === 3 ? 'ek' : 'liste' })),
       ...[['reliable', 'güvenilir'], ['honest', 'dürüst'], ['generous', 'cömert'], ['selfish', 'bencil'], ['supportive', 'destekleyici']].map(([word, meaning], i) => ({ id: 120 + i, question_id: 3, position: i, word, meaning, source: 'liste' }))
+    ],
+    sentences: [
+      { id: 950, question_id: 3, position: 0, tr: 'Büyükannemleri ziyaret etmeliyim.', en: 'I have to visit my grandparents.' },
+      { id: 951, question_id: 3, position: 1, tr: 'Partine gelemem.', en: "I can't come to your party." }
     ],
     lines: [
       { id: 900, question_id: 3, position: 0, speaker: 'Mia', quote: 'Would you like to come to my party on Saturday?', options: ['Cumartesi partime gelmek ister misin?', 'Cumartesi partiye gittin mi?', 'Cumartesi bana yardım eder misin?', 'Partiyi neden cumartesi yapıyoruz?'], answer: 0 },
@@ -486,17 +497,22 @@ function renderHome() {
 async function startQuiz(title, list) {
   if (!list.length) return toast('Burada çözülecek soru yok.');
   const ids = list.map(q => q.id);
-  const [v, pool, ln] = await Promise.all([
+  const [v, pool, ln, sn] = await Promise.all([
     sb.from('vocab').select('id,question_id,position,word,meaning').in('question_id', ids),
     sb.from('vocab').select('question_id,meaning').limit(3000),
-    sb.from('lines').select('id,question_id,position,speaker,quote,options,answer').in('question_id', ids)
+    sb.from('lines').select('id,question_id,position,speaker,quote,options,answer').in('question_id', ids),
+    sb.from('sentences').select('id,question_id,position,tr,en').in('question_id', ids)
   ]);
+  const sents = {};
+  (sn.data || []).sort((a, b) => a.position - b.position).forEach(x => (sents[x.question_id] ||= []).push(x));
   const lines = {};
   (ln.data || []).sort((a, b) => a.position - b.position).forEach(l => (lines[l.question_id] ||= []).push(l));
   const vocab = {};
   (v.data || []).sort((a, b) => a.position - b.position).forEach(w => (vocab[w.question_id] ||= []).push(w));
+  // Turkish: burak wants a single rule question per question
+  Object.keys(vocab).forEach(id => { if (subjOfQ(+id) === 'turkce') vocab[id] = vocab[id].slice(0, WARM_TR); });
   const meanings = poolBySubject([...(v.data || []), ...(pool.data || [])]);
-  S.quiz = { title, list: ids, i: 0, sel: null, res: {}, vocab, meanings, warm: {}, vres: {}, lines, talk: {}, tried: {} };
+  S.quiz = { title, list: ids, i: 0, sel: null, res: {}, vocab, meanings, warm: {}, vres: {}, lines, talk: {}, tried: {}, sents, sst: {} };
   renderQuestion();
 }
 
@@ -506,6 +522,7 @@ function poolBySubject(rows) {
   rows.forEach(w => { const k = subjOfQ(w.question_id) || 'ingilizce'; (by[k] ||= new Set()).add(w.meaning); });
   return Object.fromEntries(Object.entries(by).map(([k, set]) => [k, [...set]]));
 }
+const WARM_TR = 1; // Türkçe kural ısınması: soru başına kaç kural
 const isTr = w => subjOfQ(w.question_id) === 'turkce';
 // Distractors: other meanings from the same subject's lists, shuffled
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -534,7 +551,7 @@ function renderWarm(q) {
     }).join('')}</div>
     <div class="sheet-foot">
       <button class="btn ghost" id="quit">Ana sayfa</button>
-      ${done ? `<button class="btn" id="wnext">${lastWord ? 'Soruya geç' : 'Sonraki kelime'}</button>` : ''}
+      ${done ? `<button class="btn" id="wnext">${lastWord ? (z.sents[q.id]?.length ? 'Cümle çevirisine geç' : 'Soruya geç') : 'Sonraki kelime'}</button>` : ''}
     </div>
   </article>`;
   app.querySelectorAll('.opt:not(:disabled)').forEach(b => b.onclick = () => {
@@ -554,6 +571,7 @@ function renderQuestion() {
   const z = S.quiz, q = S.questions.find(x => x.id === z.list[z.i]);
   const r = z.res[q.id];
   if (!r && z.vocab[q.id]?.length && z.warm[q.id]?.i !== 'done') return renderWarm(q);
+  if (!r && z.sents[q.id]?.length && !z.sst[q.id]?.done) return renderSent(q);
   const track = z.list.map((id, k) => {
     const rr = z.res[id];
     const cls = rr ? (rr.correct == null ? 'w' : rr.correct ? 'o' : 'x') : '';
@@ -571,7 +589,7 @@ function renderQuestion() {
   let verdict = '';
   if (r) {
     if (r.correct == null) verdict = `<div class="verdict wait"><b>İşaretlendi.</b><p>Cevap anahtarı eklenince doğru mu yanlış mı burada göreceksin.</p></div>`;
-    else if (r.pending) verdict = `<div class="verdict bad"><b>Yanlış. Doğru cevabı şimdilik söylemiyorum, ipuçlarına bak ve tekrar dene.</b>${r.hint ? `<p>İpucu: ${esc(r.hint)}</p>` : ''}${z.vocab[q.id]?.length ? `<p class="small">${q.subject === 'turkce' ? 'Kuralları hatırla:' : 'Bu sorunun kelimeleri:'}</p><div class="chips">${z.vocab[q.id].map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : ''}</div>`;
+    else if (r.pending) verdict = `<div class="verdict bad"><b>Yanlış. Doğru cevabı şimdilik söylemiyorum, ${q.subject === 'turkce' ? 'adım adım birlikte çözelim' : 'ipuçlarına bak'} ve tekrar dene.</b>${r.hint ? `<p>İpucu: ${esc(r.hint)}</p>` : ''}${z.vocab[q.id]?.length ? `<p class="small">${q.subject === 'turkce' ? 'Kuralları hatırla:' : 'Bu sorunun kelimeleri:'}</p><div class="chips">${z.vocab[q.id].map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : ''}</div>`;
     else verdict = `<div class="verdict ${r.correct ? 'ok' : 'bad'}"><b>${r.correct ? (tried != null ? 'Doğru! İpuçlarıyla buldun.' : 'Doğru!') : `${tried != null ? 'Yine yanlış.' : 'Yanlış.'} Doğru cevap ${L[r.answer]}.`}</b>${r.explanation ? `<p>${esc(r.explanation)}</p>` : ''}${!r.correct && z.vocab[q.id]?.length ? `<p class="small">${q.subject === 'turkce' ? 'Kuralları bir daha oku:' : 'Bu sorunun kelimelerine bir daha bak:'}</p><div class="chips">${z.vocab[q.id].map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : ''}</div>`;
   }
   const last = z.i === z.list.length - 1;
@@ -585,7 +603,7 @@ function renderQuestion() {
     ${verdict}
     <div class="sheet-foot">
       <button class="btn ghost" id="quit">Ana sayfa</button>
-      ${talkDue ? `<button class="btn" id="talk">Konuşmaları anlayalım (${z.lines[q.id].length})</button>`
+      ${talkDue ? `<button class="btn" id="talk">${q.subject === 'turkce' ? 'Adım adım çözelim' : 'Konuşmaları anlayalım'} (${z.lines[q.id].length})</button>`
         : r?.pending ? `<button class="btn" id="retry">Tekrar dene</button>`
         : r ? `<button class="btn" id="next">${last ? 'Sonucu gör' : 'Sonraki soru'}</button>`
           : `<button class="btn" id="submit" ${z.sel == null ? 'disabled' : ''}>İşaretle</button>`}
@@ -614,17 +632,51 @@ function renderQuestion() {
   window.scrollTo({ top: 0 });
 }
 
+// After the word warm-up: build the English sentence for a simple Turkish one, from shuffled word tiles
+const sentTokens = en => en.replace(/[.!?,]/g, '').split(/\s+/).filter(Boolean)
+  .map((t, i) => i === 0 && !/^I($|')/.test(t) ? t[0].toLowerCase() + t.slice(1) : t);
+const sentNorm = a => a.join(' ').toLowerCase();
+function renderSent(q) {
+  const z = S.quiz, ss = z.sents[q.id], st = z.sst[q.id] ||= { i: 0, built: [], ok: null, res: [] };
+  const s = ss[st.i], toks = sentTokens(s.en);
+  st.bank ||= shuffle(toks.map((t, k) => k));
+  const checked = st.ok != null, last = st.i === ss.length - 1;
+  app.innerHTML = `
+  <article class="sheet warm">
+    <div class="sheet-head"><span>Cümle çevirisi · soru ${z.i + 1}</span><span>${st.i + 1}/${ss.length}</span></div>
+    <div class="track" aria-hidden="true">${ss.map((x, k) => `<span class="${st.res[k] == null ? '' : st.res[k] ? 'o' : 'x'} ${k === st.i ? 'cur' : ''}"></span>`).join('')}</div>
+    <p class="talkq" style="margin-top:16px">Bu cümleyi İngilizceye çevir:</p>
+    <blockquote class="quote">${esc(s.tr)}</blockquote>
+    <div class="built ${checked ? (st.ok ? 'ok' : 'bad') : ''}" aria-label="Kurduğun cümle">${st.built.length ? st.built.map((k, j) => `<button class="tile" data-j="${j}" ${checked ? 'disabled' : ''}>${esc(toks[k])}</button>`).join('') : '<span class="muted small">Aşağıdaki kelimelere sırayla dokun</span>'}</div>
+    <div class="bank">${st.bank.map(k => `<button class="tile" data-k="${k}" ${st.built.includes(k) || checked ? 'disabled' : ''}>${esc(toks[k])}</button>`).join('')}</div>
+    ${checked ? `<div class="verdict ${st.ok ? 'ok' : 'bad'}"><b>${st.ok ? 'Doğru!' : 'Olmadı.'}</b><p>${st.ok ? esc(s.en) : `Doğrusu: ${esc(s.en)}`}</p></div>` : ''}
+    <div class="sheet-foot">
+      <button class="btn ghost" id="quit">Ana sayfa</button>
+      ${checked ? `<button class="btn" id="snext">${last ? 'Soruya geç' : 'Sonraki cümle'}</button>`
+        : `<span><button class="btn ghost" id="sclear" ${st.built.length ? '' : 'disabled'}>Temizle</button> <button class="btn" id="scheck" ${st.built.length === toks.length ? '' : 'disabled'}>Kontrol et</button></span>`}
+    </div>
+  </article>`;
+  app.querySelectorAll('.bank .tile:not(:disabled)').forEach(b => b.onclick = () => { st.built.push(+b.dataset.k); renderSent(q); });
+  app.querySelectorAll('.built .tile:not(:disabled)').forEach(b => b.onclick = () => { st.built.splice(+b.dataset.j, 1); renderSent(q); });
+  document.getElementById('quit').onclick = () => renderHome();
+  const cl = document.getElementById('sclear'); if (cl) cl.onclick = () => { st.built = []; renderSent(q); };
+  const ck = document.getElementById('scheck'); if (ck) ck.onclick = () => { st.ok = sentNorm(st.built.map(k => toks[k])) === sentNorm(toks); st.res[st.i] = st.ok; renderSent(q); };
+  const nx = document.getElementById('snext');
+  if (nx) nx.onclick = () => { if (last) { st.done = true; renderQuestion(); } else { st.i++; st.built = []; st.ok = null; st.bank = null; renderSent(q); } };
+  window.scrollTo({ top: 0 });
+}
+
 // After a wrong answer: "Linda ne diyor?" for each speaker in the question
 function renderTalk(q) {
   const z = S.quiz, ls = z.lines[q.id], st = z.talk[q.id] ||= { i: 0, picked: null, res: [] };
-  const l = ls[st.i], done = st.picked != null, lastLine = st.i === ls.length - 1;
+  const l = ls[st.i], done = st.picked != null, lastLine = st.i === ls.length - 1, tr = q.subject === 'turkce';
   app.innerHTML = `
   <article class="sheet warm">
-    <div class="sheet-head"><span>Konuşmaları anlayalım · soru ${z.i + 1}</span><span>${st.i + 1}/${ls.length}</span></div>
+    <div class="sheet-head"><span>${tr ? 'Adım adım çözelim' : 'Konuşmaları anlayalım'} · soru ${z.i + 1}</span><span>${st.i + 1}/${ls.length}</span></div>
     <div class="track" aria-hidden="true">${ls.map((x, k) => `<span class="${st.res[k] == null ? '' : st.res[k] ? 'o' : 'x'} ${k === st.i ? 'cur' : ''}"></span>`).join('')}</div>
     ${q.image_url ? `<details class="qpeek"><summary>Soruyu göster</summary><img src="${esc(q.image_url)}" alt="Soru"></details>` : ''}
-    <blockquote class="quote"><b>${esc(l.speaker)}:</b> “${esc(l.quote)}”</blockquote>
-    <p class="talkq">${esc(l.speaker)} ne diyor?</p>
+    ${tr ? `<p class="talkq" style="margin-top:16px">${esc(l.speaker)}</p><blockquote class="quote">${esc(l.quote)}</blockquote>`
+         : `<blockquote class="quote"><b>${esc(l.speaker)}:</b> “${esc(l.quote)}”</blockquote><p class="talkq">${esc(l.speaker)} ne diyor?</p>`}
     <div class="opts">${l.options.map((m, k) => {
       let cls = '';
       if (done) { if (k === l.answer) cls = 'right'; else if (k === st.picked) cls = 'wrong'; }
@@ -632,7 +684,7 @@ function renderTalk(q) {
     }).join('')}</div>
     <div class="sheet-foot">
       <button class="btn ghost" id="quit">Ana sayfa</button>
-      ${done ? `<button class="btn" id="tnext">${lastLine ? 'Soruya dön' : 'Sonraki konuşma'}</button>` : ''}
+      ${done ? `<button class="btn" id="tnext">${lastLine ? 'Soruya dön ve tekrar dene' : tr ? 'Sonraki adım' : 'Sonraki konuşma'}</button>` : ''}
     </div>
   </article>`;
   app.querySelectorAll('.opt:not(:disabled)').forEach(b => b.onclick = () => { st.picked = +b.dataset.k; st.res[st.i] = st.picked === l.answer; renderTalk(q); });
