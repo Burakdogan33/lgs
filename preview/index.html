@@ -151,6 +151,7 @@ td.err{color:var(--bad)}
 </header>
 <main id="app" class="wrap"><p class="muted">Yükleniyor…</p></main>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
 <script>
 // Önizleme için sahte Supabase: veriler yalnızca bu sayfada, bellekte durur.
 window.LGS_CONFIG = { supabaseUrl: 'preview', supabaseAnonKey: 'preview' };
@@ -327,13 +328,14 @@ function renderHome() {
 
   const panels = Object.entries(SUBJECTS).map(([key, name]) => {
     const sq = qs.filter(q => q.subject === key);
-    const topics = [...new Set(sq.map(q => q.topic))];
+    const topics = [...new Set(sq.map(q => q.topic))].sort((a, b) => a.localeCompare(b, 'tr', { numeric: true }));
     const b = bar(sq);
-    return `<section class="card subj"><h2>${name}<span>${b.c.o} doğru · ${sq.length} soru</span></h2>
+    return `<section class="card subj"><h2>${name}<span>${topics.length} test · ${sq.length} soru</span></h2>
       ${topics.length ? topics.map(t => {
         const tq = sq.filter(q => q.topic === t), tb = bar(tq);
         const done = tq.filter(q => status(q) !== 'new').length;
-        return `<button class="row" data-subj="${key}" data-topic="${esc(t)}"><div class="rtop"><span class="rname">${esc(t)}</span><span class="n">${done}/${tq.length}</span></div>${tb.html}</button>`;
+        const label = done === tq.length ? `${tb.c.o}/${tq.length} doğru` : done ? `${done}/${tq.length} çözüldü` : `${tq.length} soru`;
+        return `<button class="row" data-subj="${key}" data-topic="${esc(t)}"><div class="rtop"><span class="rname">${esc(t)}</span><span class="n">${label}</span></div>${tb.html}</button>`;
       }).join('') : '<p class="muted">Bu derste henüz soru yok.</p>'}
     </section>`;
   }).join('');
@@ -568,7 +570,7 @@ function adminAddImages(box) {
       <div><label for="iSubj">Ders</label><select id="iSubj">${subjOptions}</select></div>
       <div><label for="iDay">Hangi günün soruları</label><input id="iDay" type="date" value="${todayStr()}"></div>
     </div>
-    <label for="iTopic">Konu</label><input id="iTopic" placeholder="ör. Fiilimsiler ya da Unit 3 (boş kalırsa Karışık)">
+    <label for="iTopic">Test adı</label><input id="iTopic" placeholder="ör. Fenomen 3 (klasör adı; boş kalırsa Karışık)">
     <label for="iFiles">Soru resimleri</label><input id="iFiles" type="file" accept="image/png,image/jpeg" multiple>
     <label for="iKey">Cevap anahtarı (.txt, isteğe bağlı)</label><input id="iKey" type="file" accept=".txt,text/plain">
     <div id="ipv"></div>
