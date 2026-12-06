@@ -25,7 +25,9 @@ window.LGS_CONFIG = { supabaseUrl: 'preview', supabaseAnonKey: 'preview' };
     ],
     sentences: [
       { id: 950, question_id: 3, position: 0, tr: 'Büyükannemleri ziyaret etmeliyim.', en: 'I have to visit my grandparents.' },
-      { id: 951, question_id: 3, position: 1, tr: 'Partine gelemem.', en: "I can't come to your party." }
+      { id: 951, question_id: 3, position: 1, tr: 'Partine gelemem.', en: "I can't come to your party." },
+      { id: 952, question_id: 7, position: 0, tr: 'Boş zamanımda okumayı tercih ederim.', en: 'I prefer reading in my free time.' },
+      { id: 953, question_id: 7, position: 1, tr: 'Hobim film izlemek.', en: 'My hobby is watching films.' }
     ],
     lines: [
       { id: 900, question_id: 3, position: 0, speaker: 'Mia', quote: 'Would you like to come to my party on Saturday?', options: ['Cumartesi partime gelmek ister misin?', 'Cumartesi partiye gittin mi?', 'Cumartesi bana yardım eder misin?', 'Partiyi neden cumartesi yapıyoruz?'], answer: 0 },
