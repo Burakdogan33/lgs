@@ -26,7 +26,11 @@ async function loadQuestions() {
   const { data, error } = await sb.rpc('get_questions');
   if (error) { toast('Sorular yüklenemedi: ' + error.message); S.questions = []; return; }
   S.questions = data || [];
-  await Promise.all([loadVocabStats(), loadGoal()]);
+  await Promise.all([loadVocabStats(), loadGoal(), loadPatterns()]);
+}
+async function loadPatterns() {
+  const { data } = await sb.from('patterns').select('*').order('position');
+  S.patterns = data || [];
 }
 
 /* ---------- daily goal ---------- */
@@ -201,6 +205,7 @@ function renderHome() {
         : `<p class="muted">${tracked ? 'Bugün tekrar edilecek kelime yok.' : 'Isınmada bilemediğin kelimeler burada birikecek.'}</p>`}
       </section>
     </div>
+    ${patternCard()}
     <div class="grid2">${panels}</div>
     <div class="legend"><span><b style="background:var(--ok)"></b>Doğru</span><span><b style="background:var(--bad)"></b>Yanlış</span><span><b style="background:var(--wait)"></b>Cevap anahtarı bekleniyor</span></div>
     ${pending ? `<p class="muted small">${pending} sorunun cevap anahtarı henüz eklenmedi. Eklenince sonuçlar kendiliğinden güncellenir.</p>` : ''}
@@ -208,6 +213,7 @@ function renderHome() {
   document.getElementById('startDay').onclick = () => startQuiz(fmtDay(lastDay), dayLeft ? dayQs.filter(q => status(q) === 'new') : dayQs);
   const sw = document.getElementById('startWrong'); if (sw) sw.onclick = () => startQuiz('Yanlış defteri', wrong);
   const sv = document.getElementById('startWords'); if (sv) sv.onclick = () => startReview(due.slice(0, 15));
+  app.querySelectorAll('[data-unit]').forEach(b => b.onclick = () => startPatterns(b.dataset.unit, renderHome));
   app.querySelectorAll('[data-wrong]').forEach(r => r.onclick = () => {
     const [s, t] = r.dataset.wrong.split('|');
     startQuiz(`Yanlış defteri · ${t}`, wrong.filter(q => q.subject === s && q.topic === t));
@@ -217,6 +223,88 @@ function renderHome() {
     const fresh = tq.filter(q => status(q) === 'new');
     startQuiz(`${SUBJECTS[r.dataset.subj]} · ${r.dataset.topic}`, fresh.length ? fresh : tq);
   });
+}
+
+/* ---------- phrase cards (kalıp kartları) ---------- */
+function patternCard() {
+  const units = [...new Set((S.patterns || []).map(p => p.unit))];
+  if (!units.length) return '';
+  return `<section class="card subj"><h2>Kalıp kartları<span>İngilizce</span></h2>
+    <p class="small muted">LGS'de sık çıkan kalıplar: davet etme, kabul etme, reddetme. Önce kartlara bak, sonra kısa testi çöz.</p>
+    ${units.map(u => { const n = S.patterns.filter(p => p.unit === u).length;
+      return `<button class="row" data-unit="${esc(u)}"><div class="rtop"><span class="rname">${esc(u)}</span><span class="n">${n} kalıp</span></div></button>`; }).join('')}
+  </section>`;
+}
+function startPatterns(unit, then) {
+  const cards = S.patterns.filter(p => p.unit === unit);
+  S.pat = { unit, cards, i: 0, open: false, mode: 'cards', then, qi: 0, pick: null, res: [], choices: null };
+  renderPatterns();
+}
+function renderPatterns() {
+  const z = S.pat, inQuiz = !!S.quiz && z.then === renderQuestion;
+  const finish = () => { localStorage.setItem('lgs-kalip-' + z.unit, '1'); S.pat = null; z.then(); };
+  const head = (label, n, total) => `<div class="sheet-head"><span>${label}</span><span>${n}/${total}</span></div>`;
+  if (z.mode === 'cards') {
+    const c = z.cards[z.i], last = z.i === z.cards.length - 1;
+    app.innerHTML = `
+    <article class="sheet warm">
+      ${head(`Kalıp kartları · ${esc(z.unit)}`, z.i + 1, z.cards.length)}
+      <div class="kbody"><p class="small muted" style="margin:14px 0 0">${esc(c.grp)}</p>
+      <h2 class="kalip">${esc(c.pattern)}</h2>
+      ${z.open ? `<p class="kmean">${esc(c.meaning)}</p>
+        <blockquote class="quote">${esc(c.example_en || '')}<br><span class="muted">${esc(c.example_tr || '')}</span></blockquote>
+        ${c.note ? `<p class="small"><b>Dikkat:</b> ${esc(c.note)}</p>` : ''}`
+        : `<button class="btn ghost" id="kopen">Anlamını göster</button>`}</div>
+      <div class="sheet-foot">
+        <button class="btn ghost" id="kback">${z.i ? 'Önceki' : inQuiz ? 'Kartları geç' : 'Ana sayfa'}</button>
+        <button class="btn" id="knext" ${z.open ? '' : 'disabled'}>${last ? 'Kısa teste geç' : 'Sonraki kart'}</button>
+      </div>
+    </article>`;
+    const o = document.getElementById('kopen'); if (o) o.onclick = () => { z.open = true; renderPatterns(); };
+    document.getElementById('kback').onclick = () => { if (z.i) { z.i--; z.open = true; renderPatterns(); } else if (inQuiz) finish(); else { S.pat = null; z.then(); } };
+    document.getElementById('knext').onclick = () => { if (last) { z.mode = 'quiz'; z.order = shuffle(z.cards.map((c, k) => k)); } else { z.i++; z.open = false; } renderPatterns(); };
+  } else if (z.mode === 'quiz') {
+    const c = z.cards[z.order[z.qi]], last = z.qi === z.order.length - 1;
+    if (!z.choices) {
+      const other = shuffle(z.cards.filter(x => x !== c && x.grp !== c.grp)), same = shuffle(z.cards.filter(x => x !== c && x.grp === c.grp));
+      z.choices = shuffle([c, ...[...other, ...same].slice(0, 3)]).map(x => x.meaning);
+    }
+    const done = z.pick != null, ok = done && z.choices[z.pick] === c.meaning;
+    app.innerHTML = `
+    <article class="sheet warm">
+      ${head(`Kalıp testi · ${esc(z.unit)}`, z.qi + 1, z.order.length)}
+      <div class="track" aria-hidden="true">${z.order.map((x, k) => `<span class="${z.res[k] == null ? '' : z.res[k] ? 'o' : 'x'} ${k === z.qi ? 'cur' : ''}"></span>`).join('')}</div>
+      <p class="talkq" style="margin-top:16px">Bu cümlede kullanılan kalıp ne anlama geliyor?</p>
+      <blockquote class="quote">${esc(c.example_en || c.pattern)}</blockquote>
+      <div class="opts">${z.choices.map((m, k) => {
+        const cls = !done ? '' : m === c.meaning ? 'right' : k === z.pick ? 'wrong' : '';
+        return `<button class="opt ${cls}" data-k="${k}" ${done ? 'disabled' : ''}><span class="bub">${L[k]}</span><span>${esc(m)}</span></button>`;
+      }).join('')}</div>
+      ${done ? `<div class="verdict ${ok ? 'ok' : 'bad'}"><b>${ok ? 'Doğru!' : 'Olmadı.'}</b><p><b>${esc(c.pattern)}</b>: ${esc(c.meaning)}${c.note ? `<br>${esc(c.note)}` : ''}</p></div>` : ''}
+      <div class="sheet-foot">
+        <button class="btn ghost" id="kquit">${inQuiz ? 'Testi geç' : 'Ana sayfa'}</button>
+        ${done ? `<button class="btn" id="knext">${last ? 'Bitir' : 'Sonraki'}</button>` : ''}
+      </div>
+    </article>`;
+    app.querySelectorAll('.opt:not(:disabled)').forEach(b => b.onclick = () => { z.pick = +b.dataset.k; z.res[z.qi] = z.choices[z.pick] === c.meaning; renderPatterns(); });
+    document.getElementById('kquit').onclick = () => inQuiz ? finish() : (S.pat = null, z.then());
+    const n = document.getElementById('knext'); if (n) n.onclick = () => { if (last) z.mode = 'end'; else { z.qi++; z.pick = null; z.choices = null; } renderPatterns(); };
+  } else {
+    const good = z.res.filter(Boolean).length, miss = z.order.filter((k, j) => !z.res[j]).map(k => z.cards[k]);
+    app.innerHTML = `
+    <article class="sheet warm">
+      <div class="sheet-head"><span>Kalıp testi bitti</span><span>${good}/${z.order.length}</span></div>
+      <div class="kbody"><h2 style="margin:16px 0 8px">${good === z.order.length ? 'Hepsini bildin!' : `${good} / ${z.order.length} doğru`}</h2>
+      ${miss.length ? `<p class="small muted">Tekrar bakman gerekenler:</p><ul class="klist">${miss.map(c => `<li><b>${esc(c.pattern)}</b> ${esc(c.meaning)}</li>`).join('')}</ul>` : ''}</div>
+      <div class="sheet-foot">
+        <button class="btn ghost" id="kagain">Kartlara tekrar bak</button>
+        <button class="btn" id="kdone">${inQuiz ? 'Sorulara geç' : 'Ana sayfa'}</button>
+      </div>
+    </article>`;
+    document.getElementById('kagain').onclick = () => { Object.assign(z, { mode: 'cards', i: 0, open: false, qi: 0, pick: null, res: [], choices: null }); renderPatterns(); };
+    document.getElementById('kdone').onclick = finish;
+  }
+  window.scrollTo({ top: 0 });
 }
 
 /* ---------- quiz ---------- */
@@ -240,6 +328,10 @@ async function startQuiz(title, list) {
   Object.keys(vocab).forEach(id => { if (subjOfQ(+id) === 'turkce') vocab[id] = vocab[id].slice(0, WARM_TR); });
   const meanings = poolBySubject([...(v.data || []), ...(pool.data || [])]);
   S.quiz = { title, list: ids, i: 0, sel: null, res: {}, vocab, meanings, warm: {}, vres: {}, lines, talk: {}, tried: {}, sents, sst: {}, sentPool: [...new Set((sp.data || []).map(x => x.en))] };
+  // First time a unit's test is opened: show its phrase cards before the questions
+  const topics = new Set(list.map(q => q.topic));
+  const unit = (S.patterns || []).find(p => p.topics?.some(t => topics.has(t)))?.unit;
+  if (unit && !localStorage.getItem('lgs-kalip-' + unit)) return startPatterns(unit, renderQuestion);
   renderQuestion();
 }
 

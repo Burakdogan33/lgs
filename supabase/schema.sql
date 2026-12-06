@@ -215,3 +215,15 @@ create policy "sorular resim: yönetici siler" on storage.objects
 -- Yönetici yapmak için (kendi e-postanla bir kez çalıştır):
 -- update public.profiles set role = 'admin'
 --   where id = (select id from auth.users where email = 'SENIN_EPOSTAN');
+create table if not exists public.patterns (
+  id bigint generated always as identity primary key,
+  unit text not null, grp text not null, position int not null default 0,
+  pattern text not null, meaning text not null, example_en text, example_tr text, note text,
+  topics text[] not null default '{}'
+);
+alter table public.patterns enable row level security;
+drop policy if exists patterns_read on public.patterns;
+create policy patterns_read on public.patterns for select to authenticated using (true);
+drop policy if exists patterns_admin on public.patterns;
+create policy patterns_admin on public.patterns for all to authenticated using (public.is_admin()) with check (public.is_admin());
+grant select, insert, update, delete on public.patterns to authenticated;

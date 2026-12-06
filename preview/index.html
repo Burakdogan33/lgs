@@ -163,6 +163,10 @@ h3{font:600 16px/1.3 "Barlow Semi Condensed",sans-serif;margin:16px 0 6px}
 .tile{font:500 17px/1 "Barlow",sans-serif;padding:10px 14px;border:2px solid var(--form);border-radius:10px;background:var(--paper);color:var(--ink);cursor:pointer}
 .tile:disabled{opacity:.35;cursor:default}
 .built .tile:disabled{opacity:1}
+.kalip{font-size:1.6rem;margin:6px 0 14px;line-height:1.25}
+.kmean{font-size:1.1rem;font-weight:600;margin:0 0 10px}
+.klist{margin:0 0 8px;padding-left:20px}.klist li{margin:4px 0}
+.kbody{padding:0 16px}
 
 .pvnote{background:#1c1a1d;color:#fff;text-align:center;font-size:14px;padding:6px 12px}</style>
 </head>
@@ -200,6 +204,18 @@ window.LGS_CONFIG = { supabaseUrl: 'preview', supabaseAnonKey: 'preview' };
       ...[['prefer', 'tercih etmek'], ['reading', 'okumak, okuma'], ['watch', 'izlemek'], ['free time', 'boş zaman'], ['hobby', 'hobi, uğraş']].map(([word, meaning], i) => ({ id: 100 + i, question_id: 7, position: i, word, meaning, source: 'liste' })),
       ...[['be crazy about', 'bir şeye bayılmak'], ['can\'t stand', 'dayanamamak, hiç sevmemek'], ['don\'t mind', 'sorun etmemek'], ['chores', 'ev işleri'], ['enjoy', 'keyif almak']].map(([word, meaning], i) => ({ id: 110 + i, question_id: 8, position: i, word, meaning, source: i === 3 ? 'ek' : 'liste' })),
       ...[['reliable', 'güvenilir'], ['honest', 'dürüst'], ['generous', 'cömert'], ['selfish', 'bencil'], ['supportive', 'destekleyici']].map(([word, meaning], i) => ({ id: 120 + i, question_id: 3, position: i, word, meaning, source: 'liste' }))
+    ],
+    patterns: [
+      {"id": 700, "unit": "Friendship", "position": 0, "topics": ["Friendship"], "grp": "Davet ve öneri", "pattern": "Would you like to ...?", "meaning": "... ister misin? (kibar davet)", "example_en": "Would you like to come to my party?", "example_tr": "Partime gelmek ister misin?", "note": null},
+      {"id": 701, "unit": "Friendship", "position": 1, "topics": ["Friendship"], "grp": "Davet ve öneri", "pattern": "Do you want to ...?", "meaning": "... ister misin? (samimi davet)", "example_en": "Do you want to come with me?", "example_tr": "Benimle gelmek ister misin?", "note": null},
+      {"id": 702, "unit": "Friendship", "position": 2, "topics": ["Friendship"], "grp": "Davet ve öneri", "pattern": "Why don't we ...?", "meaning": "Neden ... yapmıyoruz? / Hadi ... yapalım (öneri)", "example_en": "Why don't we go to the book fair?", "example_tr": "Neden kitap fuarına gitmiyoruz?", "note": "Soru gibi görünür ama aslında öneridir."},
+      {"id": 703, "unit": "Friendship", "position": 3, "topics": ["Friendship"], "grp": "Davet ve öneri", "pattern": "How about / What about ...ing?", "meaning": "... yapmaya ne dersin? (öneri)", "example_en": "How about playing basketball together?", "example_tr": "Birlikte basketbol oynamaya ne dersin?", "note": "Arkasından fiil gelirse -ing alır."},
+      {"id": 704, "unit": "Friendship", "position": 4, "topics": ["Friendship"], "grp": "Davet ve öneri", "pattern": "Shall we ...?", "meaning": "... yapalım mı? (öneri)", "example_en": "Shall we go cycling this Sunday?", "example_tr": "Bu pazar bisiklete binelim mi?", "note": null},
+      {"id": 705, "unit": "Friendship", "position": 5, "topics": ["Friendship"], "grp": "Davet ve öneri", "pattern": "Let's ...", "meaning": "Hadi ... yapalım. (öneri)", "example_en": "Let's do something different this weekend.", "example_tr": "Bu hafta sonu farklı bir şey yapalım.", "note": null},
+      {"id": 706, "unit": "Friendship", "position": 6, "topics": ["Friendship"], "grp": "Davet ve öneri", "pattern": "Are you doing anything on ...?", "meaning": "... günü bir planın var mı?", "example_en": "Are you doing anything on Saturday?", "example_tr": "Cumartesi bir planın var mı?", "note": "Davetten önce sorulur; davet bir sonraki cümlede gelir."},
+      {"id": 707, "unit": "Friendship", "position": 7, "topics": ["Friendship"], "grp": "Kabul etme", "pattern": "I'd love to.", "meaning": "Çok isterim. (kabul)", "example_en": "Would you like to come? – I'd love to.", "example_tr": "Gelmek ister misin? – Çok isterim.", "note": "Arkasından \"but\" gelirse ret olur."},
+      {"id": 708, "unit": "Friendship", "position": 8, "topics": ["Friendship"], "grp": "Reddetme", "pattern": "I'd love to, but ...", "meaning": "Çok isterdim ama ... (kibar ret)", "example_en": "I'd love to, but I have to study for the exam.", "example_tr": "Çok isterdim ama sınava çalışmam lazım.", "note": "\"but\" gördüysen genelde ret gelir."},
+      {"id": 709, "unit": "Friendship", "position": 9, "topics": ["Friendship"], "grp": "Reddetme", "pattern": "I'm sorry, but I can't. / I'm afraid I can't.", "meaning": "Üzgünüm ama gelemem. / Korkarım gelemem. (ret)", "example_en": "I'm afraid I can't. Maybe later.", "example_tr": "Korkarım gelemem. Belki sonra.", "note": null}
     ],
     sentences: [
       { id: 950, question_id: 3, position: 0, tr: 'Büyükannemleri ziyaret etmeliyim.', en: 'I have to visit my grandparents.' },
@@ -302,7 +318,11 @@ async function loadQuestions() {
   const { data, error } = await sb.rpc('get_questions');
   if (error) { toast('Sorular yüklenemedi: ' + error.message); S.questions = []; return; }
   S.questions = data || [];
-  await Promise.all([loadVocabStats(), loadGoal()]);
+  await Promise.all([loadVocabStats(), loadGoal(), loadPatterns()]);
+}
+async function loadPatterns() {
+  const { data } = await sb.from('patterns').select('*').order('position');
+  S.patterns = data || [];
 }
 
 /* ---------- daily goal ---------- */
@@ -477,6 +497,7 @@ function renderHome() {
         : `<p class="muted">${tracked ? 'Bugün tekrar edilecek kelime yok.' : 'Isınmada bilemediğin kelimeler burada birikecek.'}</p>`}
       </section>
     </div>
+    ${patternCard()}
     <div class="grid2">${panels}</div>
     <div class="legend"><span><b style="background:var(--ok)"></b>Doğru</span><span><b style="background:var(--bad)"></b>Yanlış</span><span><b style="background:var(--wait)"></b>Cevap anahtarı bekleniyor</span></div>
     ${pending ? `<p class="muted small">${pending} sorunun cevap anahtarı henüz eklenmedi. Eklenince sonuçlar kendiliğinden güncellenir.</p>` : ''}
@@ -484,6 +505,7 @@ function renderHome() {
   document.getElementById('startDay').onclick = () => startQuiz(fmtDay(lastDay), dayLeft ? dayQs.filter(q => status(q) === 'new') : dayQs);
   const sw = document.getElementById('startWrong'); if (sw) sw.onclick = () => startQuiz('Yanlış defteri', wrong);
   const sv = document.getElementById('startWords'); if (sv) sv.onclick = () => startReview(due.slice(0, 15));
+  app.querySelectorAll('[data-unit]').forEach(b => b.onclick = () => startPatterns(b.dataset.unit, renderHome));
   app.querySelectorAll('[data-wrong]').forEach(r => r.onclick = () => {
     const [s, t] = r.dataset.wrong.split('|');
     startQuiz(`Yanlış defteri · ${t}`, wrong.filter(q => q.subject === s && q.topic === t));
@@ -493,6 +515,88 @@ function renderHome() {
     const fresh = tq.filter(q => status(q) === 'new');
     startQuiz(`${SUBJECTS[r.dataset.subj]} · ${r.dataset.topic}`, fresh.length ? fresh : tq);
   });
+}
+
+/* ---------- phrase cards (kalıp kartları) ---------- */
+function patternCard() {
+  const units = [...new Set((S.patterns || []).map(p => p.unit))];
+  if (!units.length) return '';
+  return `<section class="card subj"><h2>Kalıp kartları<span>İngilizce</span></h2>
+    <p class="small muted">LGS'de sık çıkan kalıplar: davet etme, kabul etme, reddetme. Önce kartlara bak, sonra kısa testi çöz.</p>
+    ${units.map(u => { const n = S.patterns.filter(p => p.unit === u).length;
+      return `<button class="row" data-unit="${esc(u)}"><div class="rtop"><span class="rname">${esc(u)}</span><span class="n">${n} kalıp</span></div></button>`; }).join('')}
+  </section>`;
+}
+function startPatterns(unit, then) {
+  const cards = S.patterns.filter(p => p.unit === unit);
+  S.pat = { unit, cards, i: 0, open: false, mode: 'cards', then, qi: 0, pick: null, res: [], choices: null };
+  renderPatterns();
+}
+function renderPatterns() {
+  const z = S.pat, inQuiz = !!S.quiz && z.then === renderQuestion;
+  const finish = () => { localStorage.setItem('lgs-kalip-' + z.unit, '1'); S.pat = null; z.then(); };
+  const head = (label, n, total) => `<div class="sheet-head"><span>${label}</span><span>${n}/${total}</span></div>`;
+  if (z.mode === 'cards') {
+    const c = z.cards[z.i], last = z.i === z.cards.length - 1;
+    app.innerHTML = `
+    <article class="sheet warm">
+      ${head(`Kalıp kartları · ${esc(z.unit)}`, z.i + 1, z.cards.length)}
+      <div class="kbody"><p class="small muted" style="margin:14px 0 0">${esc(c.grp)}</p>
+      <h2 class="kalip">${esc(c.pattern)}</h2>
+      ${z.open ? `<p class="kmean">${esc(c.meaning)}</p>
+        <blockquote class="quote">${esc(c.example_en || '')}<br><span class="muted">${esc(c.example_tr || '')}</span></blockquote>
+        ${c.note ? `<p class="small"><b>Dikkat:</b> ${esc(c.note)}</p>` : ''}`
+        : `<button class="btn ghost" id="kopen">Anlamını göster</button>`}</div>
+      <div class="sheet-foot">
+        <button class="btn ghost" id="kback">${z.i ? 'Önceki' : inQuiz ? 'Kartları geç' : 'Ana sayfa'}</button>
+        <button class="btn" id="knext" ${z.open ? '' : 'disabled'}>${last ? 'Kısa teste geç' : 'Sonraki kart'}</button>
+      </div>
+    </article>`;
+    const o = document.getElementById('kopen'); if (o) o.onclick = () => { z.open = true; renderPatterns(); };
+    document.getElementById('kback').onclick = () => { if (z.i) { z.i--; z.open = true; renderPatterns(); } else if (inQuiz) finish(); else { S.pat = null; z.then(); } };
+    document.getElementById('knext').onclick = () => { if (last) { z.mode = 'quiz'; z.order = shuffle(z.cards.map((c, k) => k)); } else { z.i++; z.open = false; } renderPatterns(); };
+  } else if (z.mode === 'quiz') {
+    const c = z.cards[z.order[z.qi]], last = z.qi === z.order.length - 1;
+    if (!z.choices) {
+      const other = shuffle(z.cards.filter(x => x !== c && x.grp !== c.grp)), same = shuffle(z.cards.filter(x => x !== c && x.grp === c.grp));
+      z.choices = shuffle([c, ...[...other, ...same].slice(0, 3)]).map(x => x.meaning);
+    }
+    const done = z.pick != null, ok = done && z.choices[z.pick] === c.meaning;
+    app.innerHTML = `
+    <article class="sheet warm">
+      ${head(`Kalıp testi · ${esc(z.unit)}`, z.qi + 1, z.order.length)}
+      <div class="track" aria-hidden="true">${z.order.map((x, k) => `<span class="${z.res[k] == null ? '' : z.res[k] ? 'o' : 'x'} ${k === z.qi ? 'cur' : ''}"></span>`).join('')}</div>
+      <p class="talkq" style="margin-top:16px">Bu cümlede kullanılan kalıp ne anlama geliyor?</p>
+      <blockquote class="quote">${esc(c.example_en || c.pattern)}</blockquote>
+      <div class="opts">${z.choices.map((m, k) => {
+        const cls = !done ? '' : m === c.meaning ? 'right' : k === z.pick ? 'wrong' : '';
+        return `<button class="opt ${cls}" data-k="${k}" ${done ? 'disabled' : ''}><span class="bub">${L[k]}</span><span>${esc(m)}</span></button>`;
+      }).join('')}</div>
+      ${done ? `<div class="verdict ${ok ? 'ok' : 'bad'}"><b>${ok ? 'Doğru!' : 'Olmadı.'}</b><p><b>${esc(c.pattern)}</b>: ${esc(c.meaning)}${c.note ? `<br>${esc(c.note)}` : ''}</p></div>` : ''}
+      <div class="sheet-foot">
+        <button class="btn ghost" id="kquit">${inQuiz ? 'Testi geç' : 'Ana sayfa'}</button>
+        ${done ? `<button class="btn" id="knext">${last ? 'Bitir' : 'Sonraki'}</button>` : ''}
+      </div>
+    </article>`;
+    app.querySelectorAll('.opt:not(:disabled)').forEach(b => b.onclick = () => { z.pick = +b.dataset.k; z.res[z.qi] = z.choices[z.pick] === c.meaning; renderPatterns(); });
+    document.getElementById('kquit').onclick = () => inQuiz ? finish() : (S.pat = null, z.then());
+    const n = document.getElementById('knext'); if (n) n.onclick = () => { if (last) z.mode = 'end'; else { z.qi++; z.pick = null; z.choices = null; } renderPatterns(); };
+  } else {
+    const good = z.res.filter(Boolean).length, miss = z.order.filter((k, j) => !z.res[j]).map(k => z.cards[k]);
+    app.innerHTML = `
+    <article class="sheet warm">
+      <div class="sheet-head"><span>Kalıp testi bitti</span><span>${good}/${z.order.length}</span></div>
+      <div class="kbody"><h2 style="margin:16px 0 8px">${good === z.order.length ? 'Hepsini bildin!' : `${good} / ${z.order.length} doğru`}</h2>
+      ${miss.length ? `<p class="small muted">Tekrar bakman gerekenler:</p><ul class="klist">${miss.map(c => `<li><b>${esc(c.pattern)}</b> ${esc(c.meaning)}</li>`).join('')}</ul>` : ''}</div>
+      <div class="sheet-foot">
+        <button class="btn ghost" id="kagain">Kartlara tekrar bak</button>
+        <button class="btn" id="kdone">${inQuiz ? 'Sorulara geç' : 'Ana sayfa'}</button>
+      </div>
+    </article>`;
+    document.getElementById('kagain').onclick = () => { Object.assign(z, { mode: 'cards', i: 0, open: false, qi: 0, pick: null, res: [], choices: null }); renderPatterns(); };
+    document.getElementById('kdone').onclick = finish;
+  }
+  window.scrollTo({ top: 0 });
 }
 
 /* ---------- quiz ---------- */
@@ -516,6 +620,10 @@ async function startQuiz(title, list) {
   Object.keys(vocab).forEach(id => { if (subjOfQ(+id) === 'turkce') vocab[id] = vocab[id].slice(0, WARM_TR); });
   const meanings = poolBySubject([...(v.data || []), ...(pool.data || [])]);
   S.quiz = { title, list: ids, i: 0, sel: null, res: {}, vocab, meanings, warm: {}, vres: {}, lines, talk: {}, tried: {}, sents, sst: {}, sentPool: [...new Set((sp.data || []).map(x => x.en))] };
+  // First time a unit's test is opened: show its phrase cards before the questions
+  const topics = new Set(list.map(q => q.topic));
+  const unit = (S.patterns || []).find(p => p.topics?.some(t => topics.has(t)))?.unit;
+  if (unit && !localStorage.getItem('lgs-kalip-' + unit)) return startPatterns(unit, renderQuestion);
   renderQuestion();
 }
 
