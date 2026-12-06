@@ -457,7 +457,7 @@ function renderHome() {
           <div class="btns"><button class="btn" id="startWrong">Hepsini tekrar çöz (${wrong.length})</button></div>`
         : '<p class="muted">Defterin boş. Yanlış yaptığın sorular burada toplanır, doğru çözünce çıkar.</p>'}
       </section>
-      <section class="card subj"><h2>Kelime tekrarı<span>${tracked} kelime takipte</span></h2>
+      <section class="card subj"><h2>Kelime ve kural tekrarı<span>${tracked} tanesi takipte</span></h2>
         <p class="small muted">Bilemediğin kelimeler yeniden sorulur. Doğru bildikçe 1, 3, 7 ve 14 gün sonra tekrar gelir; yanlış yaparsan baştan başlar.</p>
         ${due.length ? `<div class="chips">${due.slice(0, 12).map(w => `<span>${esc(w.word)}</span>`).join('')}${due.length > 12 ? `<span>+${due.length - 12}</span>` : ''}</div>
           <div class="btns"><button class="btn" id="startWords">Kelimeleri tekrar et (${Math.min(due.length, 15)})</button></div>`
@@ -488,22 +488,30 @@ async function startQuiz(title, list) {
   const ids = list.map(q => q.id);
   const [v, pool, ln] = await Promise.all([
     sb.from('vocab').select('id,question_id,position,word,meaning').in('question_id', ids),
-    sb.from('vocab').select('meaning').limit(400),
+    sb.from('vocab').select('question_id,meaning').limit(3000),
     sb.from('lines').select('id,question_id,position,speaker,quote,options,answer').in('question_id', ids)
   ]);
   const lines = {};
   (ln.data || []).sort((a, b) => a.position - b.position).forEach(l => (lines[l.question_id] ||= []).push(l));
   const vocab = {};
   (v.data || []).sort((a, b) => a.position - b.position).forEach(w => (vocab[w.question_id] ||= []).push(w));
-  const meanings = [...new Set([...(v.data || []), ...(pool.data || [])].map(w => w.meaning))];
+  const meanings = poolBySubject([...(v.data || []), ...(pool.data || [])]);
   S.quiz = { title, list: ids, i: 0, sel: null, res: {}, vocab, meanings, warm: {}, vres: {}, lines, talk: {}, tried: {} };
   renderQuestion();
 }
 
-// Distractors: other meanings from the word lists, shuffled
+// Distractor pools per subject, so Turkish rule questions never get English meanings as options
+function poolBySubject(rows) {
+  const by = {};
+  rows.forEach(w => { const k = subjOfQ(w.question_id) || 'ingilizce'; (by[k] ||= new Set()).add(w.meaning); });
+  return Object.fromEntries(Object.entries(by).map(([k, set]) => [k, [...set]]));
+}
+const isTr = w => subjOfQ(w.question_id) === 'turkce';
+// Distractors: other meanings from the same subject's lists, shuffled
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 function choicesFor(w, z) {
-  const others = shuffle(z.meanings.filter(m => m !== w.meaning)).slice(0, 3);
+  const pool = z.meanings[subjOfQ(w.question_id) || 'ingilizce'] || [];
+  const others = shuffle(pool.filter(m => m !== w.meaning)).slice(0, 3);
   return shuffle([w.meaning, ...others]);
 }
 
@@ -515,10 +523,10 @@ function renderWarm(q) {
   const lastWord = st.i === words.length - 1;
   app.innerHTML = `
   <article class="sheet warm">
-    <div class="sheet-head"><span>Kelime ısınması · soru ${z.i + 1}</span><span>${st.i + 1}/${words.length}</span></div>
+    <div class="sheet-head"><span>${isTr(w) ? 'Kural ısınması' : 'Kelime ısınması'} · soru ${z.i + 1}</span><span>${st.i + 1}/${words.length}</span></div>
     <div class="track" aria-hidden="true">${words.map((x, k) => { const r = z.vres[x.id]; return `<span class="${r == null ? '' : r ? 'o' : 'x'} ${k === st.i ? 'cur' : ''}"></span>`; }).join('')}</div>
     <div class="word">${esc(w.word)}</div>
-    <p class="muted small" style="text-align:center;margin:0 16px 10px">Anlamı hangisi?</p>
+    <p class="muted small" style="text-align:center;margin:0 16px 10px">${isTr(w) ? 'Doğru tanım hangisi?' : 'Anlamı hangisi?'}</p>
     <div class="opts">${st.choices.map((m, k) => {
       let cls = '';
       if (done) { if (m === w.meaning) cls = 'right'; else if (k === st.picked) cls = 'wrong'; }
@@ -563,8 +571,8 @@ function renderQuestion() {
   let verdict = '';
   if (r) {
     if (r.correct == null) verdict = `<div class="verdict wait"><b>İşaretlendi.</b><p>Cevap anahtarı eklenince doğru mu yanlış mı burada göreceksin.</p></div>`;
-    else if (r.pending) verdict = `<div class="verdict bad"><b>Yanlış. Doğru cevabı şimdilik söylemiyorum, ipuçlarına bak ve tekrar dene.</b>${r.hint ? `<p>İpucu: ${esc(r.hint)}</p>` : ''}${z.vocab[q.id]?.length ? `<p class="small">Bu sorunun kelimeleri:</p><div class="chips">${z.vocab[q.id].map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : ''}</div>`;
-    else verdict = `<div class="verdict ${r.correct ? 'ok' : 'bad'}"><b>${r.correct ? (tried != null ? 'Doğru! İpuçlarıyla buldun.' : 'Doğru!') : `${tried != null ? 'Yine yanlış.' : 'Yanlış.'} Doğru cevap ${L[r.answer]}.`}</b>${r.explanation ? `<p>${esc(r.explanation)}</p>` : ''}${!r.correct && z.vocab[q.id]?.length ? `<p class="small">Bu sorunun kelimelerine bir daha bak:</p><div class="chips">${z.vocab[q.id].map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : ''}</div>`;
+    else if (r.pending) verdict = `<div class="verdict bad"><b>Yanlış. Doğru cevabı şimdilik söylemiyorum, ipuçlarına bak ve tekrar dene.</b>${r.hint ? `<p>İpucu: ${esc(r.hint)}</p>` : ''}${z.vocab[q.id]?.length ? `<p class="small">${q.subject === 'turkce' ? 'Kuralları hatırla:' : 'Bu sorunun kelimeleri:'}</p><div class="chips">${z.vocab[q.id].map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : ''}</div>`;
+    else verdict = `<div class="verdict ${r.correct ? 'ok' : 'bad'}"><b>${r.correct ? (tried != null ? 'Doğru! İpuçlarıyla buldun.' : 'Doğru!') : `${tried != null ? 'Yine yanlış.' : 'Yanlış.'} Doğru cevap ${L[r.answer]}.`}</b>${r.explanation ? `<p>${esc(r.explanation)}</p>` : ''}${!r.correct && z.vocab[q.id]?.length ? `<p class="small">${q.subject === 'turkce' ? 'Kuralları bir daha oku:' : 'Bu sorunun kelimelerine bir daha bak:'}</p><div class="chips">${z.vocab[q.id].map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : ''}</div>`;
   }
   const last = z.i === z.list.length - 1;
   const talkDue = r && r.pending && z.lines[q.id]?.length && !z.talk[q.id]?.done;
@@ -653,7 +661,7 @@ function renderSummary() {
 /* ---------- word review ---------- */
 function startReview(words) {
   if (!words.length) return toast('Tekrar edilecek kelime yok.');
-  const meanings = [...new Set((S.vocabAll || []).map(w => w.meaning))];
+  const meanings = poolBySubject(S.vocabAll || []);
   S.quiz = { review: true, words, i: 0, picked: null, choices: null, res: [], meanings };
   renderReview();
 }
@@ -666,7 +674,7 @@ function renderReview() {
     <div class="sheet-head"><span>Kelime tekrarı</span><span>${z.i + 1}/${z.words.length}</span></div>
     <div class="track" aria-hidden="true">${z.words.map((x, k) => `<span class="${z.res[k] == null ? '' : z.res[k] ? 'o' : 'x'} ${k === z.i ? 'cur' : ''}"></span>`).join('')}</div>
     <div class="word">${esc(w.word)}</div>
-    <p class="muted small" style="text-align:center;margin:0 16px 10px">Anlamı hangisi?${w.misses > 1 ? ` · ${w.misses} kez yanlış yapıldı` : ''}</p>
+    <p class="muted small" style="text-align:center;margin:0 16px 10px">${isTr(w) ? 'Doğru tanım hangisi?' : 'Anlamı hangisi?'}${w.misses > 1 ? ` · ${w.misses} kez yanlış yapıldı` : ''}</p>
     <div class="opts">${z.choices.map((m, k) => {
       let cls = '';
       if (done) { if (m === w.meaning) cls = 'right'; else if (k === z.picked) cls = 'wrong'; }
