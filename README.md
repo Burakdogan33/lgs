@@ -19,7 +19,9 @@
 
 ## Günlük kullanım (yönetici)
 
-- **Soru ekle:** Excel ya da Google Sheets'te soruları seç, kopyala, Yönetim > Soru ekle'ye yapıştır. Sütunlar: `ders, konu, soru, A, B, C, D, cevap, açıklama, resim adresi`. Örnek: `sablon.csv`.
+- **Resimli sorular:** Yönetim > Soru ekle > Resimli sorular. Ders, gün ve konuyu seç, PNG/JPEG resimleri seç (dosya adına göre sıralanır: 1.png, 2.png…). İstersen not defteri cevap anahtarını da seç.
+- **Not defteri cevap anahtarı:** Her satırda bir cevap, soru sırasıyla: `1-A`, `2) C`, `3. B` ya da sadece `D`. Tek satırda `ABCDA` da olur. Sonradan Yönetim > Cevap anahtarı > Not defterinden toplu cevap ile de eklenir.
+- **Tablodan yapıştır:** Excel ya da Google Sheets'te soruları seç, kopyala, Yönetim > Soru ekle'ye yapıştır. Sütunlar: `ders, konu, soru, A, B, C, D, cevap, açıklama, resim adresi`. Örnek: `sablon.csv`.
 - **Cevap anahtarı:** Yönetim > Cevap anahtarı'nda her soru için harfe dokun, istersen açıklama yaz.
 - **İlerleme:** Yönetim > İlerleme'de kardeşinin ders ders doğru/yanlış sayısı.
 

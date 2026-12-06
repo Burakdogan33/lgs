@@ -5,6 +5,7 @@ window.LGS_CONFIG = { supabaseUrl: 'preview', supabaseAnonKey: 'preview' };
   const day = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   let qid = 0;
   const Q = (dd, subject, topic, prompt, options, answer, explanation) => ({ id: ++qid, day: day(dd), subject, topic, prompt, options, answer, explanation, image_url: null });
+  const svgQ = (lines) => 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="720" height="${60 + lines.length * 34}"><rect width="100%" height="100%" fill="#fff"/>${lines.map((l, i) => `<text x="24" y="${48 + i * 34}" font-family="Arial" font-size="22" fill="#111">${l.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`).join('')}</svg>`);
   const db = {
     profiles: [{ id: ME, display_name: 'Burak', role: 'admin' }, { id: KID, display_name: 'Kardeşin (örnek)', role: 'student' }],
     questions: [
@@ -12,6 +13,8 @@ window.LGS_CONFIG = { supabaseUrl: 'preview', supabaseAnonKey: 'preview' };
       Q(1, 'turkce', 'Yazım kuralları', 'Aşağıdaki cümlelerin hangisinde yazım yanlışı vardır?', ['Birkaç gün sonra döneceğim.', 'Herşey yolunda gidiyor.', 'Bu akşam hiçbir yere çıkmayacağım.', 'Her gün yürüyüş yapıyor.'], 1, '"Her şey" ayrı yazılır.'),
       Q(1, 'ingilizce', 'Friendship', 'Mia: Would you like to come to my party on Saturday?\nTom: ______ I have to visit my grandparents.', ['Sure, I\'d love to.', 'That sounds great!', 'Sorry, I can\'t.', 'Of course, what time?'], 2, 'Tom bir sebep söyleyerek daveti reddediyor, bu yüzden "Sorry, I can\'t." uygun.'),
       Q(0, 'turkce', 'Cümlenin ögeleri', 'Aşağıdaki cümlelerin hangisinde belirtili nesne vardır?', ['Annem pazardan elma aldı.', 'Kardeşim mektubu postaya verdi.', 'Ali okula erken gitti.', 'Çocuklar parkta oynuyor.'], 1, '"Mektubu" yükleme sorulan "neyi?" sorusunun cevabıdır ve -u eki aldığı için belirtili nesnedir.'),
+      { ...Q(0, 'turkce', 'Karışık', '', ['A', 'B', 'C', 'D'], 3, null), image_url: svgQ(['3. Aşağıdaki cümlelerin hangisinde zarf-fiil yoktur?', 'A) Eve gelince seni ararım.', 'B) Gülerek odaya girdi.', 'C) Kapıyı açıp içeri baktı.', 'D) Sevdiğim şarkı çalıyordu.', '(örnek resimli soru)']) },
+      { ...Q(0, 'turkce', 'Karışık', '', ['A', 'B', 'C', 'D'], null, null), image_url: svgQ(['4. Hangisi devrik cümledir?', 'A) Gel buraya biraz.', 'B) Akşam eve erken döndük.', 'C) Bu kitabı çok sevdim.', 'D) Annem bize kek yaptı.', '(örnek, cevap anahtarı henüz yok)']) },
       Q(0, 'ingilizce', 'Teen Life', 'I prefer reading books ______ watching TV.', ['than', 'to', 'from', 'with'], null, null),
       Q(0, 'ingilizce', 'Teen Life', 'Kerem: I\'m crazy about basketball, but I can\'t stand doing chores. I don\'t mind listening to pop music.\n\nWhich of the following is TRUE about Kerem?', ['He hates basketball.', 'He enjoys doing chores.', 'He is OK with pop music.', 'He can\'t stand pop music.'], 2, '"I don\'t mind" = sorun etmem, yani pop müzik dinlemek onun için uygun.')
     ],
@@ -54,8 +57,13 @@ window.LGS_CONFIG = { supabaseUrl: 'preview', supabaseAnonKey: 'preview' };
     return b;
   };
   const user = { id: ME, email: 'onizleme@ornek' };
+  const blobs = {};
+  const storage = { from: () => ({
+    upload: (path, file) => { blobs[path] = URL.createObjectURL(file); return ok({ path }); },
+    getPublicUrl: path => ({ data: { publicUrl: blobs[path] } })
+  }) };
   window.supabase = { createClient: () => ({
-    rpc, from,
+    rpc, from, storage,
     auth: {
       onAuthStateChange(cb) { setTimeout(() => cb('INITIAL_SESSION', { user }), 0); },
       signInWithPassword: () => ok({}), signUp: () => ok({}), signOut: () => ok({})

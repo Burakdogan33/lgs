@@ -37,7 +37,7 @@ create table if not exists public.questions (
   day date not null default current_date,          -- hangi günün sorusu
   subject text not null check (subject in ('ingilizce','turkce')),
   topic text not null,
-  prompt text not null,
+  prompt text not null default '',                 -- resimli sorularda boş kalır
   image_url text,
   options jsonb not null check (jsonb_typeof(options) = 'array' and jsonb_array_length(options) = 4),
   answer smallint check (answer between 0 and 3),  -- boş olabilir: cevap anahtarı sonra gelir
@@ -120,6 +120,16 @@ revoke all on function public.submit_answer(bigint, smallint) from public, anon;
 grant execute on function public.get_questions() to authenticated;
 grant execute on function public.submit_answer(bigint, smallint) to authenticated;
 grant execute on function public.is_admin() to authenticated;
+
+-- Soru resimleri (Storage) ----------------------------------------------
+insert into storage.buckets (id, name, public) values ('sorular', 'sorular', true)
+  on conflict (id) do nothing;
+drop policy if exists "sorular resim: yönetici yükler" on storage.objects;
+create policy "sorular resim: yönetici yükler" on storage.objects
+  for insert to authenticated with check (bucket_id = 'sorular' and public.is_admin());
+drop policy if exists "sorular resim: yönetici siler" on storage.objects;
+create policy "sorular resim: yönetici siler" on storage.objects
+  for delete to authenticated using (bucket_id = 'sorular' and public.is_admin());
 
 -- Yönetici yapmak için (kendi e-postanla bir kez çalıştır):
 -- update public.profiles set role = 'admin'

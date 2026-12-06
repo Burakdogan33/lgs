@@ -140,11 +140,12 @@ function renderQuestion() {
     const cls = rr ? (rr.correct == null ? 'w' : rr.correct ? 'o' : 'x') : '';
     return `<span class="${cls} ${k === z.i ? 'cur' : ''}"></span>`;
   }).join('');
+  const imgOnly = isImageOnly(q);
   const opts = q.options.map((o, k) => {
     let cls = '';
     if (r) { if (r.answer === k) cls = 'right'; else if (r.chosen === k && r.answer != null) cls = 'wrong'; else if (r.chosen === k) cls = 'sel'; }
     else if (z.sel === k) cls = 'sel';
-    return `<button class="opt ${cls}" data-k="${k}" ${r ? 'disabled' : ''}><span class="bub">${L[k]}</span><span>${esc(o)}</span></button>`;
+    return `<button class="opt ${cls}" data-k="${k}" ${r ? 'disabled' : ''} aria-label="${L[k]}"><span class="bub">${L[k]}</span>${imgOnly ? '' : `<span>${esc(o)}</span>`}</button>`;
   }).join('');
   let verdict = '';
   if (r) {
@@ -156,8 +157,8 @@ function renderQuestion() {
   <article class="sheet">
     <div class="sheet-head"><span>${esc(SUBJECTS[q.subject])} · ${esc(q.topic)}</span><span>${z.i + 1}/${z.list.length}</span></div>
     <div class="track" aria-hidden="true">${track}</div>
-    <div class="q">${esc(q.prompt)}${q.image_url ? `<img src="${esc(q.image_url)}" alt="Soru görseli">` : ''}</div>
-    <div class="opts">${opts}</div>
+    <div class="q">${esc(q.prompt)}${q.image_url ? `<img src="${esc(q.image_url)}" alt="Soru ${z.i + 1}">` : ''}</div>
+    <div class="opts ${imgOnly ? 'only' : ''}">${opts}</div>
     ${verdict}
     <div class="sheet-foot">
       <button class="btn ghost" id="quit">Ana sayfa</button>
@@ -247,14 +248,87 @@ async function renderAdmin() {
   if (t === 'ekle') adminAdd(pane); else if (t === 'cevap') adminKey(pane); else adminProgress(pane);
 }
 
+// Cevap anahtarı metni: "1-A", "2) c", "3. B", tek başına "D" ya da tek satırda "ABCDA..." olabilir.
+function parseKey(text) {
+  const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  if (lines.length === 1 && /^[a-dA-D\s,;-]+$/.test(lines[0]) && lines[0].replace(/[^a-dA-D]/g, '').length > 1)
+    return [...lines[0].replace(/[^a-dA-D]/g, '').toUpperCase()].map(c => L.indexOf(c));
+  return lines.map(l => { const m = l.replace(/^\s*\d+\s*[-.):\s]*\s*/, '').match(/^[a-dA-D]\b/); return m ? L.indexOf(m[0].toUpperCase()) : null; });
+}
+const readText = file => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsText(file, 'utf-8'); });
+const isImageOnly = q => !q.prompt && q.options.every((o, k) => o === L[k]);
+const subjOptions = `<option value="ingilizce">İngilizce</option><option value="turkce">Türkçe</option>`;
+
 function adminAdd(pane) {
+  const mode = pane.dataset.mode || 'resim';
   pane.innerHTML = `
+  <div class="tabs" role="group">
+    <button data-m="resim" aria-pressed="${mode === 'resim'}">Resimli sorular</button>
+    <button data-m="tablo" aria-pressed="${mode === 'tablo'}">Tablodan yapıştır</button>
+  </div><div id="sub"></div>`;
+  pane.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { pane.dataset.mode = b.dataset.m; adminAdd(pane); });
+  const sub = document.getElementById('sub');
+  if (mode === 'resim') adminAddImages(sub); else adminAddTable(sub);
+}
+
+function adminAddImages(box) {
+  box.innerHTML = `
+  <div class="card">
+    <p>Soru resimlerini (PNG ya da JPEG) seç. Dosya adına göre sıralanır: <b>1.png, 2.png, 3.png…</b> Cevap anahtarı not defteri dosyasında aynı sırayla olmalı, her satırda bir cevap (ör. <b>1-A</b> ya da sadece <b>A</b>). Cevaplar sonra da eklenebilir.</p>
+    <div class="grid2">
+      <div><label for="iSubj">Ders</label><select id="iSubj">${subjOptions}</select></div>
+      <div><label for="iDay">Hangi günün soruları</label><input id="iDay" type="date" value="${todayStr()}"></div>
+    </div>
+    <label for="iTopic">Konu</label><input id="iTopic" placeholder="ör. Fiilimsiler ya da Unit 3 (boş kalırsa Karışık)">
+    <label for="iFiles">Soru resimleri</label><input id="iFiles" type="file" accept="image/png,image/jpeg" multiple>
+    <label for="iKey">Cevap anahtarı (.txt, isteğe bağlı)</label><input id="iKey" type="file" accept=".txt,text/plain">
+    <div id="ipv"></div>
+    <div class="btns"><button class="btn" id="iSave" disabled>Yükle ve kaydet</button></div>
+  </div>`;
+  let files = [], key = [];
+  const save = document.getElementById('iSave'), pv = document.getElementById('ipv');
+  const refresh = () => {
+    if (!files.length) { pv.innerHTML = ''; save.disabled = true; return; }
+    const mismatch = key.length && key.length !== files.length;
+    pv.innerHTML = `<p>${files.length} resim${key.length ? `, ${key.length} cevap` : ', cevap anahtarı yok (sonra eklenebilir)'}.
+      ${mismatch ? `<b style="color:var(--bad)">Sayılar tutmuyor, sırayı kontrol et.</b>` : ''}</p>
+      <div class="thumbs">${files.map((f, i) => `<figure><img src="${URL.createObjectURL(f)}" alt=""><figcaption>${i + 1}. ${esc(f.name)} · <b>${key[i] != null && key[i] >= 0 ? L[key[i]] : '–'}</b></figcaption></figure>`).join('')}</div>`;
+    save.disabled = false;
+  };
+  document.getElementById('iFiles').onchange = e => {
+    files = [...e.target.files].sort((a, b) => a.name.localeCompare(b.name, 'tr', { numeric: true }));
+    refresh();
+  };
+  document.getElementById('iKey').onchange = async e => { const f = e.target.files[0]; key = f ? parseKey(await readText(f)) : []; refresh(); };
+  save.onclick = async () => {
+    save.disabled = true;
+    const subject = document.getElementById('iSubj').value, day = document.getElementById('iDay').value || todayStr();
+    const topic = document.getElementById('iTopic').value.trim() || 'Karışık';
+    const rows = [];
+    for (let i = 0; i < files.length; i++) {
+      save.textContent = `Yükleniyor ${i + 1}/${files.length}…`;
+      const f = files[i], ext = f.type === 'image/png' ? 'png' : 'jpg';
+      const path = `${day}/${subject}/${Date.now()}-${i + 1}.${ext}`;
+      const up = await sb.storage.from('sorular').upload(path, f, { contentType: f.type });
+      if (up.error) { save.disabled = false; save.textContent = 'Yükle ve kaydet'; return toast(`${f.name} yüklenemedi: ${up.error.message}`); }
+      const url = sb.storage.from('sorular').getPublicUrl(path).data.publicUrl;
+      rows.push({ day, subject, topic, prompt: '', image_url: url, options: L, answer: key[i] != null && key[i] >= 0 ? key[i] : null, explanation: null });
+    }
+    const { error } = await sb.from('questions').insert(rows);
+    save.textContent = 'Yükle ve kaydet';
+    if (error) { save.disabled = false; return toast('Kaydedilemedi: ' + error.message); }
+    toast(`${rows.length} soru eklendi.`);
+    adminAddImages(box);
+  };
+}
+
+function adminAddTable(box) {
+  box.innerHTML = `
   <div class="card">
     <p>Excel ya da Google Sheets'te soruları seçip kopyala, aşağıya yapıştır. Sütun sırası:<br>
-    <b>ders · konu · soru · A · B · C · D · cevap · açıklama · resim adresi</b><br>
-    <span class="muted small">Cevap ve açıklama boş kalabilir, sonra "Cevap anahtarı" sekmesinden eklenir. Resim adresi isteğe bağlı.</span></p>
+    <b>ders · konu · soru · A · B · C · D · cevap · açıklama · resim adresi</b></p>
     <label for="day">Hangi günün soruları</label><input id="day" type="date" value="${todayStr()}">
-    <label for="paste">Sorular</label><textarea id="paste" placeholder="Türkçe&#9;Fiilimsiler&#9;Hangisinde isim-fiil vardır?&#9;…"></textarea>
+    <label for="paste">Sorular</label><textarea id="paste"></textarea>
     <div class="btns"><button class="btn ghost" id="preview">Önizle</button><button class="btn" id="save" disabled>Kaydet</button></div>
     <div id="pv"></div>
   </div>`;
@@ -280,23 +354,58 @@ function adminAdd(pane) {
 }
 
 async function adminKey(pane) {
-  const { data, error } = await sb.from('questions').select('id,day,subject,topic,prompt,options,answer,explanation').order('day', { ascending: false }).order('id').limit(300);
+  const { data, error } = await sb.from('questions').select('id,day,subject,topic,prompt,image_url,options,answer,explanation').order('day', { ascending: false }).order('id').limit(500);
   if (error) { pane.innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
+  data.sort((a, b) => a.day === b.day ? a.id - b.id : a.day < b.day ? 1 : -1);
   const showAll = pane.dataset.all === '1';
   const list = showAll ? data : data.filter(q => q.answer == null);
+  const groups = [...new Set(data.map(q => q.day + '|' + q.subject))];
   pane.innerHTML = `
   <div class="card">
-    <p>${data.filter(q => q.answer == null).length} sorunun cevabı eksik. Harfe dokun, istersen açıklama yaz, sonra kaydet.</p>
+    <h2>Not defterinden toplu cevap</h2>
+    <p class="small muted">O günün o dersteki soruları eklenme sırasıyla eşleşir. Her satırda bir cevap: <b>1-A</b>, <b>2) C</b> ya da sadece <b>B</b>.</p>
+    <label for="kGroup">Gün ve ders</label>
+    <select id="kGroup">${groups.map(g => { const [d, s] = g.split('|'); const n = data.filter(q => q.day === d && q.subject === s); return `<option value="${g}">${esc(fmtDay(d))} · ${SUBJECTS[s]} (${n.length} soru, ${n.filter(q => q.answer == null).length} cevapsız)</option>`; }).join('')}</select>
+    <label for="kFile">Cevap anahtarı dosyası (.txt)</label><input id="kFile" type="file" accept=".txt,text/plain">
+    <label for="kText">ya da buraya yapıştır</label><textarea id="kText" style="min-height:100px"></textarea>
+    <p id="kInfo" class="small"></p>
+    <div class="btns"><button class="btn" id="kApply" ${groups.length ? '' : 'disabled'}>Cevapları kaydet</button></div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <h2>Tek tek</h2>
+    <p>${data.filter(q => q.answer == null).length} sorunun cevabı eksik.</p>
     <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="all" style="width:auto" ${showAll ? 'checked' : ''}> Cevabı girilmiş soruları da göster</label>
     ${list.length ? list.map(q => `
       <div class="keyrow" data-id="${q.id}">
         <div class="small muted">${esc(fmtDay(q.day))} · ${esc(SUBJECTS[q.subject])} · ${esc(q.topic)}</div>
-        <div>${esc(q.prompt.slice(0, 160))}</div>
+        ${q.prompt ? `<div>${esc(q.prompt.slice(0, 160))}</div>` : ''}
+        ${q.image_url ? `<img class="kimg" src="${esc(q.image_url)}" alt="Soru resmi">` : ''}
         <div class="letters">${L.map((l, k) => `<button data-k="${k}" aria-pressed="${q.answer === k}" title="${esc(q.options[k])}">${l}</button>`).join('')}</div>
-        <label for="ex${q.id}" class="small">Açıklama</label><input id="ex${q.id}" value="${esc(q.explanation || '')}">
+        <label for="ex${q.id}" class="small">Açıklama (isteğe bağlı)</label><input id="ex${q.id}" value="${esc(q.explanation || '')}">
         <div class="btns" style="margin-top:8px"><button class="btn small" data-save>Kaydet</button></div>
       </div>`).join('') : '<p class="muted">Eksik cevap yok.</p>'}
   </div>`;
+  const kText = document.getElementById('kText'), kInfo = document.getElementById('kInfo'), kGroup = document.getElementById('kGroup');
+  const groupQs = () => { const [d, s] = (kGroup.value || '|').split('|'); return data.filter(q => q.day === d && q.subject === s); };
+  const info = () => {
+    const key = parseKey(kText.value), n = groupQs().length;
+    kInfo.innerHTML = !kText.value.trim() ? '' : key.length === n ? `${key.length} cevap okundu, ${n} soruyla eşleşiyor.` : `<b style="color:var(--bad)">${key.length} cevap okundu ama bu grupta ${n} soru var.</b> Fazlası yok sayılır, eksikler boş kalır.`;
+  };
+  kText.oninput = info; kGroup.onchange = info;
+  document.getElementById('kFile').onchange = async e => { const f = e.target.files[0]; if (f) { kText.value = await readText(f); info(); } };
+  document.getElementById('kApply').onclick = async () => {
+    const key = parseKey(kText.value), qs = groupQs();
+    if (!key.length) return toast('Cevap anahtarı boş.');
+    let done = 0;
+    for (let i = 0; i < Math.min(key.length, qs.length); i++) {
+      if (key[i] == null || key[i] < 0) continue;
+      const { error } = await sb.from('questions').update({ answer: key[i] }).eq('id', qs[i].id);
+      if (error) return toast('Kaydedilemedi: ' + error.message);
+      done++;
+    }
+    toast(`${done} cevap kaydedildi.`);
+    adminKey(pane);
+  };
   document.getElementById('all').onchange = e => { pane.dataset.all = e.target.checked ? '1' : ''; adminKey(pane); };
   pane.querySelectorAll('.keyrow').forEach(row => {
     let pick = data.find(q => q.id === +row.dataset.id).answer;
