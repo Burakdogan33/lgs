@@ -264,8 +264,28 @@ function metroCard() {
     ${miss ? `<div class="btns"><button class="btn ghost" id="metroRev">Bilemediğim metro kelimeleri (${miss})</button></div>` : ''}
   </section>`;
 }
+// Text-to-speech: pick an English voice (voices load late in Chrome); if the browser stays silent, play an online voice instead
+let EN_VOICE = null;
+const pickVoice = () => {
+  const v = (window.speechSynthesis?.getVoices() || []).filter(x => /^en[-_]/i.test(x.lang));
+  EN_VOICE = v.find(x => /en[-_]US/i.test(x.lang) && x.localService) || v.find(x => /en[-_]US/i.test(x.lang)) || v.find(x => x.localService) || v[0] || null;
+};
+if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function sayOnline(text) {
+  const a = new Audio('https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&q=' + encodeURIComponent(text.slice(0, 190)));
+  a.play().catch(() => toast('Ses çalınamadı. Cihazın sesini ve sessiz modu kontrol et.'));
+}
 function say(text) {
-  try { const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = 0.9; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) { toast('Bu cihazda sesli okuma yok.'); }
+  const ss = window.speechSynthesis;
+  if (!ss || !EN_VOICE) { if (ss) pickVoice(); if (!EN_VOICE) return sayOnline(text); }
+  let started = false;
+  const u = new SpeechSynthesisUtterance(text);
+  u.voice = EN_VOICE; u.lang = EN_VOICE.lang; u.rate = 0.9;
+  u.onstart = () => { started = true; };
+  u.onerror = () => { if (!started) { started = true; sayOnline(text); } };
+  if (ss.speaking || ss.pending) ss.cancel();
+  setTimeout(() => { ss.resume(); ss.speak(u); }, 60);
+  setTimeout(() => { if (!started) { started = true; ss.cancel(); sayOnline(text); } }, 2500);
 }
 const head1 = m => String(m).toLocaleLowerCase('tr').split(/[\s,(/]+/)[0];
 function metroChoices(w, dir, pool) {
