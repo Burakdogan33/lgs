@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LGS Hazırlık</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday study tool for a 13-year-old: calm, clear, encouraging
+   IDEA the LGS optical answer sheet: pink form lines, A-B-C-D bubbles filled in pencil
+   PICTURE the question card itself, with bubbles that fill when tapped
+   COLOUR white paper, graphite ink, form pink-red; green for correct
+   TYPE Barlow Semi Condensed (form headings) + Barlow (text)
+   LAYOUT one column up to 760px; subject panels side by side above 720px */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#141015);
+--paper:light-dark(#fff7f8,#1e171c);
+--ink:light-dark(#1c1a1d,#f3eef1);
+--muted:light-dark(#6d6168,#b3a6ad);
+--form:light-dark(#cf2f4f,#ff6f8a);
+--formsoft:light-dark(#f9dce2,#3a2029);
+--line:light-dark(#efc3cc,#4a2c36);
+--ok:light-dark(#1d7f46,#4fd188);
+--oksoft:light-dark(#dff3e7,#173326);
+--bad:light-dark(#c4281c,#ff7a6e);
+--badsoft:light-dark(#fbe1de,#3b1c1a);
+--wait:light-dark(#b07a12,#f0c25a)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.brand,.btn,.tag{font-family:"Barlow Semi Condensed",Barlow,sans-serif}
+h1{font-size:clamp(30px,6vw,42px);line-height:1.05;letter-spacing:-.02em;margin:0 0 6px;text-wrap:balance}
+h2{font-size:22px;margin:0 0 10px}
+h3{font-size:18px;margin:0}
+a{color:var(--form)}
+.wrap{max-width:780px;margin:0 auto;padding:20px max(16px,4vw) 60px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px max(16px,4vw);border-bottom:3px solid var(--form);background:var(--paper)}
+.brand{font-size:22px;font-weight:700;display:flex;align-items:center;gap:8px;color:var(--form)}
+.dot{width:16px;height:16px;border-radius:50%;background:var(--ink);box-shadow:inset -3px -3px 0 rgba(255,255,255,.18)}
+.who{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--muted);flex-wrap:wrap;justify-content:flex-end}
+.muted{color:var(--muted)}
+.small{font-size:14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 18px;border-radius:10px;border:2px solid var(--form);background:var(--form);color:#fff;font-size:18px;font-weight:700;cursor:pointer;text-decoration:none}
+.btn:hover{filter:brightness(1.07)}
+.btn:focus-visible,.opt:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,.row:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.btn.ghost{background:transparent;color:var(--form)}
+.btn.small{min-height:36px;font-size:15px;padding:4px 12px}
+.btn:disabled{opacity:.45;cursor:default}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+input,textarea,select{font:16px Barlow,sans-serif;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+textarea{min-height:160px;font-family:ui-monospace,Menlo,monospace;font-size:14px}
+label{display:block;font-weight:600;margin:12px 0 4px}
+.card{background:var(--paper);border:2px solid var(--line);border-radius:16px;padding:18px}
+.stack>*+*{margin-top:16px}
+.grid2{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:720px){.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.auth{max-width:420px;margin:24px auto}
+.tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+.tabs button{flex:1;min-height:44px;border:2px solid var(--line);background:transparent;color:var(--ink);border-radius:10px;font:600 16px Barlow,sans-serif;cursor:pointer}
+.tabs button[aria-pressed=true]{border-color:var(--form);background:var(--formsoft);color:var(--form)}
+/* today band */
+.today{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;background:var(--form);color:#fff;border-radius:16px;padding:20px}
+.today h2{margin:0;font-size:26px}
+.today p{margin:4px 0 0;opacity:.92}
+.today .btn{background:#fff;color:var(--form);border-color:#fff}
+@media(max-width:480px){.today{grid-template-columns:minmax(0,1fr)}}
+/* topic rows */
+.subj h2{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.subj h2 span{font:500 15px Barlow,sans-serif;color:var(--muted)}
+.row{display:block;width:100%;text-align:left;background:transparent;border:0;border-top:1px dashed var(--line);padding:10px 2px;color:var(--ink);font:inherit;cursor:pointer}
+.row:hover .rname{color:var(--form)}
+.rtop{display:flex;justify-content:space-between;gap:10px;font-weight:600}
+.rtop .n{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:500;white-space:nowrap}
+.bar{display:flex;height:8px;border-radius:4px;background:var(--formsoft);overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%}
+.bar .o{background:var(--ok)}.bar .x{background:var(--bad)}.bar .w{background:var(--wait)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;color:var(--muted);margin-top:10px}
+.legend b{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:middle}
+.empty{text-align:center;padding:28px 12px}
+/* question sheet */
+.sheet{background:var(--paper);border:2px solid var(--form);border-radius:16px;overflow:hidden}
+.sheet-head{display:flex;justify-content:space-between;gap:10px;align-items:center;background:var(--formsoft);color:var(--form);padding:10px 16px;font-family:"Barlow Semi Condensed",sans-serif;font-weight:700;font-size:17px}
+.track{display:flex;gap:5px;flex-wrap:wrap;padding:12px 16px 0}
+.track span{width:14px;height:14px;border-radius:50%;border:2px solid var(--line)}
+.track .cur{border-color:var(--form)}
+.track .o{background:var(--ok);border-color:var(--ok)}.track .x{background:var(--bad);border-color:var(--bad)}.track .w{background:var(--wait);border-color:var(--wait)}
+.q{padding:16px;font-size:18px;white-space:pre-wrap}
+.q img{display:block;max-width:100%;border-radius:10px;margin:10px 0}
+.opts{padding:0 12px 14px;display:grid;gap:8px}
+.opt{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:10px;width:100%;text-align:left;border:2px solid transparent;border-radius:12px;background:var(--bg);padding:8px 10px;color:var(--ink);font:17px/1.4 Barlow,sans-serif;cursor:pointer}
+.opt:hover:not(:disabled){border-color:var(--line)}
+.bub{width:36px;height:36px;border-radius:50%;border:2px solid var(--form);display:grid;place-items:center;color:var(--form);font:700 17px "Barlow Semi Condensed",sans-serif;transition:background .15s}
+.opt.sel .bub{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.opt.right{border-color:var(--ok);background:var(--oksoft)}
+.opt.right .bub{background:var(--ok);border-color:var(--ok);color:#fff}
+.opt.wrong{border-color:var(--bad);background:var(--badsoft)}
+.opt.wrong .bub{background:var(--bad);border-color:var(--bad);color:#fff}
+.opt:disabled{cursor:default}
+.verdict{margin:0 16px 16px;padding:12px 14px;border-radius:12px;white-space:pre-wrap}
+.verdict.ok{background:var(--oksoft);color:var(--ok)}
+.verdict.bad{background:var(--badsoft);color:var(--bad)}
+.verdict.wait{background:var(--formsoft);color:var(--ink)}
+.verdict p{color:var(--ink);margin:6px 0 0}
+.sheet-foot{display:flex;justify-content:space-between;gap:10px;padding:0 16px 16px;flex-wrap:wrap}
+/* summary */
+.score{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.score div{background:var(--paper);border:2px solid var(--line);border-radius:14px;padding:12px;text-align:center}
+.score b{display:block;font:700 clamp(28px,8vw,40px)/1.1 "Barlow Semi Condensed",sans-serif}
+.score .o b{color:var(--ok)}.score .x b{color:var(--bad)}.score .w b{color:var(--wait)}
+/* admin */
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:600}
+td.err{color:var(--bad)}
+.keyrow{border-top:1px dashed var(--line);padding:12px 0}
+.keyrow .letters{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.keyrow .letters button{width:44px;height:44px;border-radius:50%;border:2px solid var(--form);background:transparent;color:var(--form);font:700 17px "Barlow Semi Condensed",sans-serif;cursor:pointer}
+.keyrow .letters button[aria-pressed=true]{background:var(--form);color:#fff}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.pvnote{background:#1c1a1d;color:#fff;text-align:center;font-size:14px;padding:6px 12px}</style>
+</head>
+<body>
+<div class="pvnote">Önizleme: sorular örnektir, yaptığın değişiklikler kaydedilmez.</div>
+<header class="top">
+  <div class="brand"><span class="dot"></span>LGS Hazırlık</div>
+  <div class="who" id="who"></div>
+</header>
+<main id="app" class="wrap"><p class="muted">Yükleniyor…</p></main>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script>
+// Önizleme için sahte Supabase: veriler yalnızca bu sayfada, bellekte durur.
+window.LGS_CONFIG = { supabaseUrl: 'preview', supabaseAnonKey: 'preview' };
+(() => {
+  const ME = 'u-admin', KID = 'u-kid';
+  const day = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  let qid = 0;
+  const Q = (dd, subject, topic, prompt, options, answer, explanation) => ({ id: ++qid, day: day(dd), subject, topic, prompt, options, answer, explanation, image_url: null });
+  const db = {
+    profiles: [{ id: ME, display_name: 'Burak', role: 'admin' }, { id: KID, display_name: 'Kardeşin (örnek)', role: 'student' }],
+    questions: [
+      Q(1, 'turkce', 'Fiilimsiler', 'Aşağıdaki cümlelerin hangisinde sıfat-fiil kullanılmıştır?', ['Bahçede oynayan çocuklar çok neşeliydi.', 'Ders çalışmadan uyumadı.', 'Yüzmek ona iyi geliyor.', 'Kitabı bitirince bana ver.'], 0, '"Oynayan" sözcüğü -an ekiyle oluşmuş bir sıfat-fiildir ve "çocuklar" ismini niteler.'),
+      Q(1, 'turkce', 'Yazım kuralları', 'Aşağıdaki cümlelerin hangisinde yazım yanlışı vardır?', ['Birkaç gün sonra döneceğim.', 'Herşey yolunda gidiyor.', 'Bu akşam hiçbir yere çıkmayacağım.', 'Her gün yürüyüş yapıyor.'], 1, '"Her şey" ayrı yazılır.'),
+      Q(1, 'ingilizce', 'Friendship', 'Mia: Would you like to come to my party on Saturday?\nTom: ______ I have to visit my grandparents.', ['Sure, I\'d love to.', 'That sounds great!', 'Sorry, I can\'t.', 'Of course, what time?'], 2, 'Tom bir sebep söyleyerek daveti reddediyor, bu yüzden "Sorry, I can\'t." uygun.'),
+      Q(0, 'turkce', 'Cümlenin ögeleri', 'Aşağıdaki cümlelerin hangisinde belirtili nesne vardır?', ['Annem pazardan elma aldı.', 'Kardeşim mektubu postaya verdi.', 'Ali okula erken gitti.', 'Çocuklar parkta oynuyor.'], 1, '"Mektubu" yükleme sorulan "neyi?" sorusunun cevabıdır ve -u eki aldığı için belirtili nesnedir.'),
+      Q(0, 'ingilizce', 'Teen Life', 'I prefer reading books ______ watching TV.', ['than', 'to', 'from', 'with'], null, null),
+      Q(0, 'ingilizce', 'Teen Life', 'Kerem: I\'m crazy about basketball, but I can\'t stand doing chores. I don\'t mind listening to pop music.\n\nWhich of the following is TRUE about Kerem?', ['He hates basketball.', 'He enjoys doing chores.', 'He is OK with pop music.', 'He can\'t stand pop music.'], 2, '"I don\'t mind" = sorun etmem, yani pop müzik dinlemek onun için uygun.')
+    ],
+    attempts: [
+      { id: 1, user_id: KID, question_id: 1, chosen: 0, created_at: new Date(Date.now() - 864e5).toISOString() },
+      { id: 2, user_id: KID, question_id: 2, chosen: 2, created_at: new Date(Date.now() - 864e5).toISOString() },
+      { id: 3, user_id: ME, question_id: 1, chosen: 0, created_at: new Date(Date.now() - 8e7).toISOString() },
+      { id: 4, user_id: ME, question_id: 2, chosen: 0, created_at: new Date(Date.now() - 8e7).toISOString() },
+      { id: 5, user_id: ME, question_id: 3, chosen: 2, created_at: new Date(Date.now() - 8e7).toISOString() }
+    ]
+  };
+  let nextA = 10;
+  const ok = data => Promise.resolve({ data, error: null });
+  const latest = (uid, id) => db.attempts.filter(a => a.user_id === uid && a.question_id === id).sort((a, b) => b.created_at < a.created_at ? -1 : 1)[0];
+  const rpc = (name, args) => {
+    if (name === 'get_questions') return ok(db.questions.map(q => { const a = latest(ME, q.id); return { ...q, has_answer: q.answer != null, last_chosen: a ? a.chosen : null, answer: a ? q.answer : null, explanation: a && q.answer != null ? q.explanation : null }; }));
+    if (name === 'submit_answer') {
+      const q = db.questions.find(x => x.id === args.q_id);
+      db.attempts.push({ id: nextA++, user_id: ME, question_id: q.id, chosen: args.choice, created_at: new Date().toISOString() });
+      return ok({ answer: q.answer, correct: q.answer == null ? null : q.answer === args.choice, explanation: q.answer == null ? null : q.explanation });
+    }
+  };
+  const from = table => {
+    let rows = () => db[table].map(r => ({ ...r })), filters = [], patch = null, lim = null;
+    const b = {
+      select() { return b; }, order() { return b; }, limit(n) { lim = n; return b; },
+      eq(k, v) { filters.push(r => r[k] === v); return b; },
+      insert(list) { list.forEach(r => db[table].push({ id: ++qid, ...r })); return ok(null); },
+      update(p) { patch = p; return b; },
+      maybeSingle() { return b.then(r => ({ data: r.data[0] || null, error: null })); },
+      then(res, rej) {
+        const hit = db[table].filter(r => filters.every(f => f(r)));
+        if (patch) { hit.forEach(r => Object.assign(r, patch)); return ok(null).then(res, rej); }
+        let out = rows().filter(r => filters.every(f => f(r)));
+        if (table === 'attempts') out.sort((a, b) => b.created_at < a.created_at ? -1 : 1);
+        if (lim) out = out.slice(0, lim);
+        return ok(out).then(res, rej);
+      }
+    };
+    return b;
+  };
+  const user = { id: ME, email: 'onizleme@ornek' };
+  window.supabase = { createClient: () => ({
+    rpc, from,
+    auth: {
+      onAuthStateChange(cb) { setTimeout(() => cb('INITIAL_SESSION', { user }), 0); },
+      signInWithPassword: () => ok({}), signUp: () => ok({}), signOut: () => ok({})
+    }
+  }) };
+})();
+
+</script>
+<script>
+{
+const cfg = window.LGS_CONFIG || {};
+const app = document.getElementById('app');
+const who = document.getElementById('who');
+const toastEl = document.getElementById('toast');
+const SUBJECTS = { ingilizce: 'İngilizce', turkce: 'Türkçe' };
+const L = ['A', 'B', 'C', 'D'];
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const toast = (msg) => { toastEl.textContent = msg; toastEl.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => toastEl.classList.remove('on'), 2600); };
+const fmtDay = d => new Date(d + 'T12:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' });
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+if (!cfg.supabaseUrl || !cfg.supabaseAnonKey || !window.supabase) {
+  app.innerHTML = `<div class="card"><h2>Kurulum eksik</h2><p>config.js dosyasına Supabase adresini ve anon anahtarını yazın.</p></div>`;
+  throw new Error('config missing');
+}
+const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+
+const S = { user: null, profile: null, questions: [], quiz: null, adminTab: 'ekle' };
+
+// status of a question for the current user
+const status = q => q.last_chosen == null ? 'new' : q.answer == null ? 'w' : q.last_chosen === q.answer ? 'o' : 'x';
+
+async function loadQuestions() {
+  const { data, error } = await sb.rpc('get_questions');
+  if (error) { toast('Sorular yüklenemedi: ' + error.message); S.questions = []; return; }
+  S.questions = data || [];
+}
+
+/* ---------- auth ---------- */
+function renderAuth(mode = 'giris') {
+  who.innerHTML = '';
+  app.innerHTML = `
+  <div class="auth card">
+    <h1>${mode === 'giris' ? 'Giriş yap' : 'Hesap oluştur'}</h1>
+    <p class="muted">İngilizce ve Türkçe dil bilgisi soruları, günlük olarak.</p>
+    <form id="authForm">
+      ${mode === 'kayit' ? '<label for="aName">Adın</label><input id="aName" autocomplete="name" required>' : ''}
+      <label for="aMail">E-posta</label><input id="aMail" type="email" autocomplete="email" required>
+      <label for="aPass">Şifre</label><input id="aPass" type="password" minlength="6" autocomplete="${mode === 'giris' ? 'current-password' : 'new-password'}" required>
+      <div class="btns"><button class="btn" type="submit">${mode === 'giris' ? 'Giriş yap' : 'Kaydol'}</button>
+      <button class="btn ghost" type="button" id="swap">${mode === 'giris' ? 'Hesabım yok' : 'Zaten hesabım var'}</button></div>
+    </form>
+  </div>`;
+  document.getElementById('swap').onclick = () => renderAuth(mode === 'giris' ? 'kayit' : 'giris');
+  document.getElementById('authForm').onsubmit = async e => {
+    e.preventDefault();
+    const email = document.getElementById('aMail').value.trim();
+    const password = document.getElementById('aPass').value;
+    let res;
+    if (mode === 'giris') res = await sb.auth.signInWithPassword({ email, password });
+    else res = await sb.auth.signUp({ email, password, options: { data: { display_name: document.getElementById('aName').value.trim() } } });
+    if (res.error) return toast(res.error.message);
+    if (mode === 'kayit' && !res.data.session) toast('E-postana gelen bağlantıyla hesabını onayla, sonra giriş yap.');
+  };
+}
+
+async function afterLogin(user) {
+  S.user = user;
+  const { data } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+  S.profile = data || { display_name: user.email, role: 'student' };
+  who.innerHTML = `<span>${esc(S.profile.display_name)}</span>
+    ${S.profile.role === 'admin' ? '<button class="btn small ghost" id="goAdmin">Yönetim</button>' : ''}
+    <button class="btn small ghost" id="logout">Çıkış</button>`;
+  document.getElementById('logout').onclick = () => sb.auth.signOut();
+  const ga = document.getElementById('goAdmin'); if (ga) ga.onclick = renderAdmin;
+  await loadQuestions();
+  renderHome();
+}
+
+/* ---------- home ---------- */
+function bar(list) {
+  const n = list.length || 1, c = { o: 0, x: 0, w: 0 };
+  list.forEach(q => { const s = status(q); if (c[s] != null) c[s]++; });
+  return { c, html: `<div class="bar"><i class="o" style="width:${c.o / n * 100}%"></i><i class="x" style="width:${c.x / n * 100}%"></i><i class="w" style="width:${c.w / n * 100}%"></i></div>` };
+}
+
+function renderHome() {
+  S.quiz = null;
+  const qs = S.questions;
+  if (!qs.length) {
+    app.innerHTML = `<div class="card empty"><h2>Henüz soru yok</h2><p class="muted">Bugünün soruları eklenince burada görünecek.</p></div>`;
+    return;
+  }
+  const lastDay = qs.reduce((m, q) => q.day > m ? q.day : m, qs[0].day);
+  const dayQs = qs.filter(q => q.day === lastDay);
+  const dayLeft = dayQs.filter(q => status(q) === 'new').length;
+  const wrong = qs.filter(q => status(q) === 'x');
+  const pending = qs.filter(q => status(q) === 'w').length;
+
+  const panels = Object.entries(SUBJECTS).map(([key, name]) => {
+    const sq = qs.filter(q => q.subject === key);
+    const topics = [...new Set(sq.map(q => q.topic))];
+    const b = bar(sq);
+    return `<section class="card subj"><h2>${name}<span>${b.c.o} doğru · ${sq.length} soru</span></h2>
+      ${topics.length ? topics.map(t => {
+        const tq = sq.filter(q => q.topic === t), tb = bar(tq);
+        const done = tq.filter(q => status(q) !== 'new').length;
+        return `<button class="row" data-subj="${key}" data-topic="${esc(t)}"><div class="rtop"><span class="rname">${esc(t)}</span><span class="n">${done}/${tq.length}</span></div>${tb.html}</button>`;
+      }).join('') : '<p class="muted">Bu derste henüz soru yok.</p>'}
+    </section>`;
+  }).join('');
+
+  app.innerHTML = `
+  <div class="stack">
+    <section class="today">
+      <div><h2>${fmtDay(lastDay)}</h2>
+      <p>${dayQs.length} soru · ${dayLeft ? dayLeft + ' tanesi çözülmedi' : 'hepsi çözüldü'}</p></div>
+      <button class="btn" id="startDay">${dayLeft ? 'Başla' : 'Tekrar çöz'}</button>
+    </section>
+    <div class="grid2">${panels}</div>
+    <div class="legend"><span><b style="background:var(--ok)"></b>Doğru</span><span><b style="background:var(--bad)"></b>Yanlış</span><span><b style="background:var(--wait)"></b>Cevap anahtarı bekleniyor</span></div>
+    <div class="btns">
+      <button class="btn ghost" id="startWrong" ${wrong.length ? '' : 'disabled'}>Yanlışlarımı tekrar çöz (${wrong.length})</button>
+    </div>
+    ${pending ? `<p class="muted small">${pending} sorunun cevap anahtarı henüz eklenmedi. Eklenince sonuçlar kendiliğinden güncellenir.</p>` : ''}
+  </div>`;
+  document.getElementById('startDay').onclick = () => startQuiz(fmtDay(lastDay), dayLeft ? dayQs.filter(q => status(q) === 'new') : dayQs);
+  document.getElementById('startWrong').onclick = () => startQuiz('Yanlışlarım', wrong);
+  app.querySelectorAll('.row').forEach(r => r.onclick = () => {
+    const tq = qs.filter(q => q.subject === r.dataset.subj && q.topic === r.dataset.topic);
+    const fresh = tq.filter(q => status(q) === 'new');
+    startQuiz(`${SUBJECTS[r.dataset.subj]} · ${r.dataset.topic}`, fresh.length ? fresh : tq);
+  });
+}
+
+/* ---------- quiz ---------- */
+function startQuiz(title, list) {
+  if (!list.length) return toast('Burada çözülecek soru yok.');
+  S.quiz = { title, list: list.map(q => q.id), i: 0, sel: null, res: {} };
+  renderQuestion();
+}
+
+function renderQuestion() {
+  const z = S.quiz, q = S.questions.find(x => x.id === z.list[z.i]);
+  const r = z.res[q.id];
+  const track = z.list.map((id, k) => {
+    const rr = z.res[id];
+    const cls = rr ? (rr.correct == null ? 'w' : rr.correct ? 'o' : 'x') : '';
+    return `<span class="${cls} ${k === z.i ? 'cur' : ''}"></span>`;
+  }).join('');
+  const opts = q.options.map((o, k) => {
+    let cls = '';
+    if (r) { if (r.answer === k) cls = 'right'; else if (r.chosen === k && r.answer != null) cls = 'wrong'; else if (r.chosen === k) cls = 'sel'; }
+    else if (z.sel === k) cls = 'sel';
+    return `<button class="opt ${cls}" data-k="${k}" ${r ? 'disabled' : ''}><span class="bub">${L[k]}</span><span>${esc(o)}</span></button>`;
+  }).join('');
+  let verdict = '';
+  if (r) {
+    if (r.correct == null) verdict = `<div class="verdict wait"><b>İşaretlendi.</b><p>Cevap anahtarı eklenince doğru mu yanlış mı burada göreceksin.</p></div>`;
+    else verdict = `<div class="verdict ${r.correct ? 'ok' : 'bad'}"><b>${r.correct ? 'Doğru!' : `Yanlış. Doğru cevap ${L[r.answer]}.`}</b>${r.explanation ? `<p>${esc(r.explanation)}</p>` : ''}</div>`;
+  }
+  const last = z.i === z.list.length - 1;
+  app.innerHTML = `
+  <article class="sheet">
+    <div class="sheet-head"><span>${esc(SUBJECTS[q.subject])} · ${esc(q.topic)}</span><span>${z.i + 1}/${z.list.length}</span></div>
+    <div class="track" aria-hidden="true">${track}</div>
+    <div class="q">${esc(q.prompt)}${q.image_url ? `<img src="${esc(q.image_url)}" alt="Soru görseli">` : ''}</div>
+    <div class="opts">${opts}</div>
+    ${verdict}
+    <div class="sheet-foot">
+      <button class="btn ghost" id="quit">Ana sayfa</button>
+      ${r ? `<button class="btn" id="next">${last ? 'Sonucu gör' : 'Sonraki soru'}</button>`
+          : `<button class="btn" id="submit" ${z.sel == null ? 'disabled' : ''}>İşaretle</button>`}
+    </div>
+  </article>`;
+  app.querySelectorAll('.opt:not(:disabled)').forEach(b => b.onclick = () => { z.sel = +b.dataset.k; renderQuestion(); });
+  document.getElementById('quit').onclick = () => renderHome();
+  const sub = document.getElementById('submit');
+  if (sub) sub.onclick = async () => {
+    sub.disabled = true;
+    const { data, error } = await sb.rpc('submit_answer', { q_id: q.id, choice: z.sel });
+    if (error) { sub.disabled = false; return toast('Kaydedilemedi: ' + error.message); }
+    z.res[q.id] = { chosen: z.sel, answer: data.answer, correct: data.correct, explanation: data.explanation };
+    q.last_chosen = z.sel; q.answer = data.answer; q.explanation = data.explanation;
+    renderQuestion();
+  };
+  const nx = document.getElementById('next');
+  if (nx) nx.onclick = () => { if (last) renderSummary(); else { z.i++; z.sel = null; renderQuestion(); } };
+  window.scrollTo({ top: 0 });
+}
+
+function renderSummary() {
+  const z = S.quiz, rs = Object.values(z.res);
+  const o = rs.filter(r => r.correct === true).length, x = rs.filter(r => r.correct === false).length, w = rs.filter(r => r.correct == null).length;
+  app.innerHTML = `
+  <div class="card">
+    <h1>${esc(z.title)}</h1>
+    <p class="muted">${rs.length} soru çözüldü.</p>
+    <div class="score"><div class="o"><b>${o}</b>doğru</div><div class="x"><b>${x}</b>yanlış</div><div class="w"><b>${w}</b>bekliyor</div></div>
+    ${x ? '<p>Yanlışlarını ana sayfadaki "Yanlışlarımı tekrar çöz" ile yeniden deneyebilirsin.</p>' : ''}
+    <div class="btns"><button class="btn" id="home">Ana sayfa</button></div>
+  </div>`;
+  document.getElementById('home').onclick = renderHome;
+}
+
+/* ---------- admin ---------- */
+function parseTSV(text) {
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; }
+    else if (c === '"' && cell === '') q = true;
+    else if (c === '\t') { row.push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(c => c.trim()));
+}
+const norm = s => String(s || '').trim().toLocaleLowerCase('tr-TR').replace(/ı/g, 'i').replace(/ü/g, 'u').replace(/ç/g, 'c').replace(/ş/g, 's').replace(/ö/g, 'o').replace(/ğ/g, 'g');
+const subjOf = s => { const n = norm(s); return n.startsWith('ing') ? 'ingilizce' : n.startsWith('tur') ? 'turkce' : null; };
+const letterOf = s => { const i = L.indexOf(String(s || '').trim().toUpperCase()); return i < 0 ? null : i; };
+
+function rowsToQuestions(rows, day) {
+  if (rows.length && norm(rows[0][0]) === 'ders') rows = rows.slice(1);
+  return rows.map(r => {
+    const [ders, konu, soru, a, b, c, d, cevap, aciklama, resim] = r.map(x => (x || '').trim());
+    const errs = [];
+    const subject = subjOf(ders); if (!subject) errs.push('ders İngilizce ya da Türkçe olmalı');
+    if (!konu) errs.push('konu boş');
+    if (!soru) errs.push('soru boş');
+    if (![a, b, c, d].every(Boolean)) errs.push('4 şık gerekli');
+    const answer = cevap ? letterOf(cevap) : null;
+    if (cevap && answer == null) errs.push('cevap A, B, C ya da D olmalı');
+    return { q: { day, subject, topic: konu, prompt: soru, options: [a, b, c, d], answer, explanation: aciklama || null, image_url: resim || null }, errs };
+  });
+}
+
+async function renderAdmin() {
+  const t = S.adminTab;
+  app.innerHTML = `
+  <div class="stack">
+    <div class="btns" style="margin:0"><button class="btn ghost small" id="back">← Ana sayfa</button></div>
+    <h1>Yönetim</h1>
+    <div class="tabs" role="group">
+      <button data-t="ekle" aria-pressed="${t === 'ekle'}">Soru ekle</button>
+      <button data-t="cevap" aria-pressed="${t === 'cevap'}">Cevap anahtarı</button>
+      <button data-t="ilerleme" aria-pressed="${t === 'ilerleme'}">İlerleme</button>
+    </div>
+    <div id="pane"><p class="muted">Yükleniyor…</p></div>
+  </div>`;
+  document.getElementById('back').onclick = async () => { await loadQuestions(); renderHome(); };
+  app.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { S.adminTab = b.dataset.t; renderAdmin(); });
+  const pane = document.getElementById('pane');
+  if (t === 'ekle') adminAdd(pane); else if (t === 'cevap') adminKey(pane); else adminProgress(pane);
+}
+
+function adminAdd(pane) {
+  pane.innerHTML = `
+  <div class="card">
+    <p>Excel ya da Google Sheets'te soruları seçip kopyala, aşağıya yapıştır. Sütun sırası:<br>
+    <b>ders · konu · soru · A · B · C · D · cevap · açıklama · resim adresi</b><br>
+    <span class="muted small">Cevap ve açıklama boş kalabilir, sonra "Cevap anahtarı" sekmesinden eklenir. Resim adresi isteğe bağlı.</span></p>
+    <label for="day">Hangi günün soruları</label><input id="day" type="date" value="${todayStr()}">
+    <label for="paste">Sorular</label><textarea id="paste" placeholder="Türkçe&#9;Fiilimsiler&#9;Hangisinde isim-fiil vardır?&#9;…"></textarea>
+    <div class="btns"><button class="btn ghost" id="preview">Önizle</button><button class="btn" id="save" disabled>Kaydet</button></div>
+    <div id="pv"></div>
+  </div>`;
+  let parsed = [];
+  const save = document.getElementById('save');
+  document.getElementById('preview').onclick = () => {
+    parsed = rowsToQuestions(parseTSV(document.getElementById('paste').value), document.getElementById('day').value || todayStr());
+    const bad = parsed.filter(p => p.errs.length).length;
+    document.getElementById('pv').innerHTML = parsed.length ? `
+      <p>${parsed.length} soru okundu${bad ? `, <b style="color:var(--bad)">${bad} tanesinde hata var</b>` : ''}.</p>
+      <div class="scroll"><table><thead><tr><th>#</th><th>Ders</th><th>Konu</th><th>Soru</th><th>Cevap</th><th>Durum</th></tr></thead><tbody>
+      ${parsed.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(SUBJECTS[p.q.subject] || '?')}</td><td>${esc(p.q.topic)}</td><td>${esc(p.q.prompt.slice(0, 80))}</td><td>${p.q.answer == null ? '–' : L[p.q.answer]}</td><td class="${p.errs.length ? 'err' : ''}">${p.errs.length ? esc(p.errs.join(', ')) : 'Tamam'}</td></tr>`).join('')}
+      </tbody></table></div>` : '<p class="muted">Yapıştırılan metinde soru bulunamadı.</p>';
+    save.disabled = !parsed.length || bad > 0;
+  };
+  save.onclick = async () => {
+    save.disabled = true;
+    const { error } = await sb.from('questions').insert(parsed.map(p => p.q));
+    if (error) { save.disabled = false; return toast('Kaydedilemedi: ' + error.message); }
+    toast(`${parsed.length} soru eklendi.`);
+    document.getElementById('paste').value = ''; document.getElementById('pv').innerHTML = '';
+  };
+}
+
+async function adminKey(pane) {
+  const { data, error } = await sb.from('questions').select('id,day,subject,topic,prompt,options,answer,explanation').order('day', { ascending: false }).order('id').limit(300);
+  if (error) { pane.innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
+  const showAll = pane.dataset.all === '1';
+  const list = showAll ? data : data.filter(q => q.answer == null);
+  pane.innerHTML = `
+  <div class="card">
+    <p>${data.filter(q => q.answer == null).length} sorunun cevabı eksik. Harfe dokun, istersen açıklama yaz, sonra kaydet.</p>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="all" style="width:auto" ${showAll ? 'checked' : ''}> Cevabı girilmiş soruları da göster</label>
+    ${list.length ? list.map(q => `
+      <div class="keyrow" data-id="${q.id}">
+        <div class="small muted">${esc(fmtDay(q.day))} · ${esc(SUBJECTS[q.subject])} · ${esc(q.topic)}</div>
+        <div>${esc(q.prompt.slice(0, 160))}</div>
+        <div class="letters">${L.map((l, k) => `<button data-k="${k}" aria-pressed="${q.answer === k}" title="${esc(q.options[k])}">${l}</button>`).join('')}</div>
+        <label for="ex${q.id}" class="small">Açıklama</label><input id="ex${q.id}" value="${esc(q.explanation || '')}">
+        <div class="btns" style="margin-top:8px"><button class="btn small" data-save>Kaydet</button></div>
+      </div>`).join('') : '<p class="muted">Eksik cevap yok.</p>'}
+  </div>`;
+  document.getElementById('all').onchange = e => { pane.dataset.all = e.target.checked ? '1' : ''; adminKey(pane); };
+  pane.querySelectorAll('.keyrow').forEach(row => {
+    let pick = data.find(q => q.id === +row.dataset.id).answer;
+    row.querySelectorAll('.letters button').forEach(b => b.onclick = () => {
+      pick = +b.dataset.k;
+      row.querySelectorAll('.letters button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    });
+    row.querySelector('[data-save]').onclick = async () => {
+      if (pick == null) return toast('Önce bir harf seç.');
+      const { error } = await sb.from('questions').update({ answer: pick, explanation: row.querySelector('input').value.trim() || null }).eq('id', +row.dataset.id);
+      if (error) return toast('Kaydedilemedi: ' + error.message);
+      toast('Kaydedildi.');
+    };
+  });
+}
+
+async function adminProgress(pane) {
+  const [p, a, q] = await Promise.all([
+    sb.from('profiles').select('id,display_name,role'),
+    sb.from('attempts').select('user_id,question_id,chosen,created_at').order('created_at', { ascending: false }).limit(5000),
+    sb.from('questions').select('id,subject,answer')
+  ]);
+  if (p.error || a.error || q.error) { pane.innerHTML = `<p>Veriler okunamadı.</p>`; return; }
+  const qm = new Map(q.data.map(x => [x.id, x]));
+  const students = p.data.filter(x => x.role === 'student');
+  pane.innerHTML = students.length ? students.map(s => {
+    const latest = new Map();
+    a.data.filter(x => x.user_id === s.id).forEach(x => { if (!latest.has(x.question_id)) latest.set(x.question_id, x); });
+    const rows = Object.entries(SUBJECTS).map(([k, name]) => {
+      const mine = [...latest.values()].filter(x => qm.get(x.question_id)?.subject === k);
+      const total = q.data.filter(x => x.subject === k).length;
+      const o = mine.filter(x => qm.get(x.question_id).answer === x.chosen).length;
+      const w = mine.filter(x => qm.get(x.question_id).answer == null).length;
+      return `<tr><td>${name}</td><td>${mine.length}/${total}</td><td>${o}</td><td>${mine.length - o - w}</td><td>${w}</td></tr>`;
+    }).join('');
+    const lastAt = a.data.find(x => x.user_id === s.id)?.created_at;
+    return `<div class="card" style="margin-bottom:16px"><h2>${esc(s.display_name)}</h2>
+      <p class="muted small">Son çalışma: ${lastAt ? new Date(lastAt).toLocaleString('tr-TR') : 'henüz yok'}</p>
+      <div class="scroll"><table><thead><tr><th>Ders</th><th>Çözülen</th><th>Doğru</th><th>Yanlış</th><th>Bekleyen</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+  }).join('') : '<div class="card"><p class="muted">Henüz öğrenci hesabı yok. Kardeşin uygulamada "Hesabım yok" ile kaydolunca burada görünür.</p></div>';
+}
+
+/* ---------- boot ---------- */
+sb.auth.onAuthStateChange((event, session) => {
+  if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
+    if (session?.user) { if (S.user?.id !== session.user.id) { S.user = session.user; setTimeout(() => afterLogin(session.user), 0); } }
+    else { S.user = null; renderAuth(); }
+  }
+});
+}
+
+</script>
+</body>
+</html>

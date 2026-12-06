@@ -1,0 +1,64 @@
+// Önizleme için sahte Supabase: veriler yalnızca bu sayfada, bellekte durur.
+window.LGS_CONFIG = { supabaseUrl: 'preview', supabaseAnonKey: 'preview' };
+(() => {
+  const ME = 'u-admin', KID = 'u-kid';
+  const day = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  let qid = 0;
+  const Q = (dd, subject, topic, prompt, options, answer, explanation) => ({ id: ++qid, day: day(dd), subject, topic, prompt, options, answer, explanation, image_url: null });
+  const db = {
+    profiles: [{ id: ME, display_name: 'Burak', role: 'admin' }, { id: KID, display_name: 'Kardeşin (örnek)', role: 'student' }],
+    questions: [
+      Q(1, 'turkce', 'Fiilimsiler', 'Aşağıdaki cümlelerin hangisinde sıfat-fiil kullanılmıştır?', ['Bahçede oynayan çocuklar çok neşeliydi.', 'Ders çalışmadan uyumadı.', 'Yüzmek ona iyi geliyor.', 'Kitabı bitirince bana ver.'], 0, '"Oynayan" sözcüğü -an ekiyle oluşmuş bir sıfat-fiildir ve "çocuklar" ismini niteler.'),
+      Q(1, 'turkce', 'Yazım kuralları', 'Aşağıdaki cümlelerin hangisinde yazım yanlışı vardır?', ['Birkaç gün sonra döneceğim.', 'Herşey yolunda gidiyor.', 'Bu akşam hiçbir yere çıkmayacağım.', 'Her gün yürüyüş yapıyor.'], 1, '"Her şey" ayrı yazılır.'),
+      Q(1, 'ingilizce', 'Friendship', 'Mia: Would you like to come to my party on Saturday?\nTom: ______ I have to visit my grandparents.', ['Sure, I\'d love to.', 'That sounds great!', 'Sorry, I can\'t.', 'Of course, what time?'], 2, 'Tom bir sebep söyleyerek daveti reddediyor, bu yüzden "Sorry, I can\'t." uygun.'),
+      Q(0, 'turkce', 'Cümlenin ögeleri', 'Aşağıdaki cümlelerin hangisinde belirtili nesne vardır?', ['Annem pazardan elma aldı.', 'Kardeşim mektubu postaya verdi.', 'Ali okula erken gitti.', 'Çocuklar parkta oynuyor.'], 1, '"Mektubu" yükleme sorulan "neyi?" sorusunun cevabıdır ve -u eki aldığı için belirtili nesnedir.'),
+      Q(0, 'ingilizce', 'Teen Life', 'I prefer reading books ______ watching TV.', ['than', 'to', 'from', 'with'], null, null),
+      Q(0, 'ingilizce', 'Teen Life', 'Kerem: I\'m crazy about basketball, but I can\'t stand doing chores. I don\'t mind listening to pop music.\n\nWhich of the following is TRUE about Kerem?', ['He hates basketball.', 'He enjoys doing chores.', 'He is OK with pop music.', 'He can\'t stand pop music.'], 2, '"I don\'t mind" = sorun etmem, yani pop müzik dinlemek onun için uygun.')
+    ],
+    attempts: [
+      { id: 1, user_id: KID, question_id: 1, chosen: 0, created_at: new Date(Date.now() - 864e5).toISOString() },
+      { id: 2, user_id: KID, question_id: 2, chosen: 2, created_at: new Date(Date.now() - 864e5).toISOString() },
+      { id: 3, user_id: ME, question_id: 1, chosen: 0, created_at: new Date(Date.now() - 8e7).toISOString() },
+      { id: 4, user_id: ME, question_id: 2, chosen: 0, created_at: new Date(Date.now() - 8e7).toISOString() },
+      { id: 5, user_id: ME, question_id: 3, chosen: 2, created_at: new Date(Date.now() - 8e7).toISOString() }
+    ]
+  };
+  let nextA = 10;
+  const ok = data => Promise.resolve({ data, error: null });
+  const latest = (uid, id) => db.attempts.filter(a => a.user_id === uid && a.question_id === id).sort((a, b) => b.created_at < a.created_at ? -1 : 1)[0];
+  const rpc = (name, args) => {
+    if (name === 'get_questions') return ok(db.questions.map(q => { const a = latest(ME, q.id); return { ...q, has_answer: q.answer != null, last_chosen: a ? a.chosen : null, answer: a ? q.answer : null, explanation: a && q.answer != null ? q.explanation : null }; }));
+    if (name === 'submit_answer') {
+      const q = db.questions.find(x => x.id === args.q_id);
+      db.attempts.push({ id: nextA++, user_id: ME, question_id: q.id, chosen: args.choice, created_at: new Date().toISOString() });
+      return ok({ answer: q.answer, correct: q.answer == null ? null : q.answer === args.choice, explanation: q.answer == null ? null : q.explanation });
+    }
+  };
+  const from = table => {
+    let rows = () => db[table].map(r => ({ ...r })), filters = [], patch = null, lim = null;
+    const b = {
+      select() { return b; }, order() { return b; }, limit(n) { lim = n; return b; },
+      eq(k, v) { filters.push(r => r[k] === v); return b; },
+      insert(list) { list.forEach(r => db[table].push({ id: ++qid, ...r })); return ok(null); },
+      update(p) { patch = p; return b; },
+      maybeSingle() { return b.then(r => ({ data: r.data[0] || null, error: null })); },
+      then(res, rej) {
+        const hit = db[table].filter(r => filters.every(f => f(r)));
+        if (patch) { hit.forEach(r => Object.assign(r, patch)); return ok(null).then(res, rej); }
+        let out = rows().filter(r => filters.every(f => f(r)));
+        if (table === 'attempts') out.sort((a, b) => b.created_at < a.created_at ? -1 : 1);
+        if (lim) out = out.slice(0, lim);
+        return ok(out).then(res, rej);
+      }
+    };
+    return b;
+  };
+  const user = { id: ME, email: 'onizleme@ornek' };
+  window.supabase = { createClient: () => ({
+    rpc, from,
+    auth: {
+      onAuthStateChange(cb) { setTimeout(() => cb('INITIAL_SESSION', { user }), 0); },
+      signInWithPassword: () => ok({}), signUp: () => ok({}), signOut: () => ok({})
+    }
+  }) };
+})();

@@ -1,0 +1,126 @@
+-- LGS Hazırlık: veritabanı şeması
+-- Supabase SQL Editor'da bir kez çalıştırılır.
+-- Öğrenci cevap anahtarını göremez: sorular yalnızca fonksiyonlar üzerinden okunur,
+-- cevap ve açıklama ancak soru çözüldükten sonra döner.
+
+create extension if not exists pgcrypto;
+
+-- Kullanıcı profilleri ---------------------------------------------------
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  display_name text,
+  role text not null default 'student' check (role in ('student','admin')),
+  created_at timestamptz not null default now()
+);
+
+create or replace function public.handle_new_user()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (id, display_name)
+  values (new.id, coalesce(new.raw_user_meta_data->>'display_name', split_part(new.email,'@',1)))
+  on conflict (id) do nothing;
+  return new;
+end $$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+create or replace function public.is_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and role = 'admin');
+$$;
+
+-- Sorular ---------------------------------------------------------------
+create table if not exists public.questions (
+  id bigserial primary key,
+  day date not null default current_date,          -- hangi günün sorusu
+  subject text not null check (subject in ('ingilizce','turkce')),
+  topic text not null,
+  prompt text not null,
+  image_url text,
+  options jsonb not null check (jsonb_typeof(options) = 'array' and jsonb_array_length(options) = 4),
+  answer smallint check (answer between 0 and 3),  -- boş olabilir: cevap anahtarı sonra gelir
+  explanation text,
+  created_at timestamptz not null default now()
+);
+create index if not exists questions_day_idx on public.questions (day desc);
+
+-- Çözümler --------------------------------------------------------------
+create table if not exists public.attempts (
+  id bigserial primary key,
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  question_id bigint not null references public.questions(id) on delete cascade,
+  chosen smallint not null check (chosen between 0 and 3),
+  created_at timestamptz not null default now()
+);
+create index if not exists attempts_user_idx on public.attempts (user_id, question_id, created_at desc);
+
+-- Güvenlik kuralları ----------------------------------------------------
+alter table public.profiles enable row level security;
+alter table public.questions enable row level security;
+alter table public.attempts enable row level security;
+
+drop policy if exists "profil: kendisi veya yönetici" on public.profiles;
+create policy "profil: kendisi veya yönetici" on public.profiles
+  for select using (id = auth.uid() or public.is_admin());
+
+drop policy if exists "sorular: yalnız yönetici" on public.questions;
+create policy "sorular: yalnız yönetici" on public.questions
+  for all using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "çözüm: kendi kaydı" on public.attempts;
+create policy "çözüm: kendi kaydı" on public.attempts
+  for select using (user_id = auth.uid() or public.is_admin());
+drop policy if exists "çözüm: kendi ekler" on public.attempts;
+create policy "çözüm: kendi ekler" on public.attempts
+  for insert with check (user_id = auth.uid());
+
+-- Öğrencinin kullandığı fonksiyonlar -------------------------------------
+
+-- Soru listesi: cevap yalnızca soru daha önce çözüldüyse döner.
+create or replace function public.get_questions()
+returns table (
+  id bigint, day date, subject text, topic text, prompt text, image_url text,
+  options jsonb, has_answer boolean, last_chosen smallint, answer smallint, explanation text
+) language sql stable security definer set search_path = public as $$
+  select q.id, q.day, q.subject, q.topic, q.prompt, q.image_url, q.options,
+         q.answer is not null,
+         a.chosen,
+         case when a.chosen is not null then q.answer end,
+         case when a.chosen is not null and q.answer is not null then q.explanation end
+  from public.questions q
+  left join lateral (
+    select chosen from public.attempts
+    where question_id = q.id and user_id = auth.uid()
+    order by created_at desc limit 1
+  ) a on true
+  where auth.uid() is not null
+  order by q.day desc, q.id;
+$$;
+
+-- Cevap gönder: kaydeder, cevap anahtarı varsa sonucu ve açıklamayı döner.
+create or replace function public.submit_answer(q_id bigint, choice smallint)
+returns json language plpgsql security definer set search_path = public as $$
+declare q record;
+begin
+  if auth.uid() is null then raise exception 'Giriş gerekli'; end if;
+  select answer, explanation into q from public.questions where id = q_id;
+  if not found then raise exception 'Soru bulunamadı'; end if;
+  insert into public.attempts (user_id, question_id, chosen) values (auth.uid(), q_id, choice);
+  return json_build_object(
+    'answer', q.answer,
+    'correct', case when q.answer is null then null else q.answer = choice end,
+    'explanation', case when q.answer is null then null else q.explanation end
+  );
+end $$;
+
+revoke all on function public.get_questions() from public, anon;
+revoke all on function public.submit_answer(bigint, smallint) from public, anon;
+grant execute on function public.get_questions() to authenticated;
+grant execute on function public.submit_answer(bigint, smallint) to authenticated;
+grant execute on function public.is_admin() to authenticated;
+
+-- Yönetici yapmak için (kendi e-postanla bir kez çalıştır):
+-- update public.profiles set role = 'admin'
+--   where id = (select id from auth.users where email = 'SENIN_EPOSTAN');
