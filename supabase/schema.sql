@@ -152,6 +152,13 @@ create policy "kelime çözüm: kendi" on public.vocab_attempts for select using
 drop policy if exists "kelime çözüm: kendi ekler" on public.vocab_attempts;
 create policy "kelime çözüm: kendi ekler" on public.vocab_attempts for insert with check (user_id = auth.uid());
 
+-- Tablo izinleri: yeni Supabase projeleri tabloları otomatik açmıyor.
+-- Kimin neyi göreceğini yukarıdaki güvenlik kuralları (RLS) belirler.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.profiles, public.questions, public.attempts,
+  public.vocab, public.vocab_attempts to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+
 -- Soru resimleri (Storage) ----------------------------------------------
 insert into storage.buckets (id, name, public) values ('sorular', 'sorular', true)
   on conflict (id) do nothing;
