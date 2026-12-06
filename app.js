@@ -26,7 +26,29 @@ async function loadQuestions() {
   const { data, error } = await sb.rpc('get_questions');
   if (error) { toast('Sorular yüklenemedi: ' + error.message); S.questions = []; return; }
   S.questions = data || [];
-  await loadVocabStats();
+  await Promise.all([loadVocabStats(), loadGoal()]);
+}
+
+/* ---------- daily goal ---------- */
+const GOAL = 20;
+const dayKey = d => { d = new Date(d); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+async function loadGoal() {
+  const since = new Date(Date.now() - 90 * DAY).toISOString();
+  const { data } = await sb.from('attempts').select('question_id,created_at').eq('user_id', S.user.id).gte('created_at', since).limit(10000);
+  S.daySolved = {};
+  (data || []).forEach(a => (S.daySolved[dayKey(a.created_at)] ||= new Set()).add(a.question_id));
+}
+function goalInfo() {
+  const today = (S.daySolved?.[dayKey(Date.now())] || new Set()).size;
+  let streak = 0, d = new Date();
+  if (today < GOAL) d = new Date(d.getTime() - DAY); // today still counts once the goal is reached
+  while ((S.daySolved?.[dayKey(d)]?.size || 0) >= GOAL) { streak++; d = new Date(d.getTime() - DAY); }
+  return { today, streak };
+}
+function markSolved(qid) {
+  const k = dayKey(Date.now()), set = (S.daySolved ||= {})[k] ||= new Set();
+  const before = set.size; set.add(qid);
+  if (before < GOAL && set.size >= GOAL) toast(`Günlük hedef tamam! Bugün ${GOAL} soru çözdün.`);
 }
 
 /* ---------- word history (spaced review) ---------- */
@@ -146,8 +168,14 @@ function renderHome() {
     </section>`;
   }).join('');
 
+  const g = goalInfo();
   app.innerHTML = `
   <div class="stack">
+    <section class="card goal">
+      <div class="rtop"><span class="rname">Günlük hedef</span><span class="n">${Math.min(g.today, GOAL)}/${GOAL} soru${g.today >= GOAL ? ' · tamam!' : ''}</span></div>
+      <div class="bar"><i class="o" style="width:${Math.min(g.today / GOAL, 1) * 100}%"></i></div>
+      <p class="small muted" style="margin:8px 0 0">${g.streak ? `<b class="streak">${g.streak} gün</b> üst üste hedefi tutturdun.` : 'Hedefi her gün tutturursan serin büyür.'}${g.today < GOAL ? ` Bugün ${GOAL - g.today} soru kaldı.` : ''} Yanlış defterindeki sorular da sayılır.</p>
+    </section>
     <section class="today">
       <div><h2>${fmtDay(lastDay)}</h2>
       <p>${dayQs.length} soru · ${dayLeft ? dayLeft + ' tanesi çözülmedi' : 'hepsi çözüldü'}</p></div>
@@ -297,6 +325,7 @@ function renderQuestion() {
     if (error) { sub.disabled = false; return toast('Kaydedilemedi: ' + error.message); }
     const pending = data.correct === false && data.answer == null;
     z.res[q.id] = { chosen: z.sel, answer: data.answer, correct: data.correct, explanation: data.explanation, hint: data.hint, pending };
+    markSolved(q.id);
     q.last_chosen = z.sel; if (!pending) { q.answer = data.answer; q.explanation = data.explanation; }
     renderQuestion();
   };
@@ -685,6 +714,8 @@ async function adminReport(pane) {
     const vweek = va.data.filter(x => x.user_id === s.id);
     if (s.role !== 'student' && !week.length && !vweek.length) return '';
     const active = new Set([...week, ...vweek].map(x => dkey(new Date(x.created_at))));
+    const perDay = {}; week.forEach(x => (perDay[dkey(new Date(x.created_at))] ||= new Set()).add(x.question_id));
+    const goalDays = days.filter(d => (perDay[dkey(d)]?.size || 0) >= GOAL).length;
     const perTest = new Map();
     week.forEach(x => {
       const qq = qm.get(x.question_id); if (!qq) return;
@@ -701,8 +732,9 @@ async function adminReport(pane) {
     const latest = new Map(); mineAll.forEach(x => { if (!latest.has(x.question_id)) latest.set(x.question_id, x); });
     const openWrong = [...latest.values()].filter(x => { const qq = qm.get(x.question_id); return qq && qq.answer != null && qq.answer !== x.chosen; }).length;
     return `<div class="card" style="margin-bottom:16px"><h2>${esc(s.display_name)}${s.role === 'admin' ? ' <span class="muted small">(yönetici)</span>' : ''}</h2>
-      <p class="small">7 günün <b>${active.size}</b> gününde çalıştı.</p>
-      <div class="days">${days.map(d => `<span class="${active.has(dkey(d)) ? 'on' : ''}"><b></b>${d.toLocaleDateString('tr-TR', { weekday: 'short' })}</span>`).join('')}</div>
+      <p class="small">7 günün <b>${active.size}</b> gününde çalıştı, <b>${goalDays}</b> gününde günlük hedefe (${GOAL} soru) ulaştı.</p>
+      <div class="days">${days.map(d => { const n = perDay[dkey(d)]?.size || 0; return `<span class="${n >= GOAL ? 'goal' : active.has(dkey(d)) ? 'on' : ''}" title="${n} soru"><b>${n || ''}</b>${d.toLocaleDateString('tr-TR', { weekday: 'short' })}</span>`; }).join('')}</div>
+      <p class="small muted">Yeşil: hedefe ulaştı · açık yeşil: çalıştı ama hedefin altında. Daire içindeki sayı o gün çözülen soru.</p>
       <div class="score"><div class="w"><b>${tot.n}</b>soru çözdü</div><div class="o"><b>${tot.o}</b>doğru</div><div class="x"><b>${tot.x}</b>yanlış</div></div>
       ${tests.length ? `<h3>Testlere göre (en zorlandığı üstte)</h3><div class="scroll"><table><thead><tr><th>Test</th><th>Çözülen</th><th>Doğru</th><th>Yanlış</th><th>Başarı</th></tr></thead><tbody>
         ${tests.map(([k, t]) => `<tr><td>${esc(k)}</td><td>${t.n}</td><td>${t.o}</td><td>${t.x}</td><td>${t.o + t.x ? '%' + Math.round(t.o / (t.o + t.x) * 100) : '–'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Bu hafta soru çözmedi.</p>'}
