@@ -26,6 +26,47 @@ async function loadQuestions() {
   const { data, error } = await sb.rpc('get_questions');
   if (error) { toast('Sorular yüklenemedi: ' + error.message); S.questions = []; return; }
   S.questions = data || [];
+  await loadVocabStats();
+}
+
+/* ---------- word history (spaced review) ---------- */
+async function loadVocabStats() {
+  const [v, a] = await Promise.all([
+    sb.from('vocab').select('id,question_id,word,meaning').limit(5000),
+    sb.from('vocab_attempts').select('vocab_id,correct,created_at').eq('user_id', S.user.id).order('created_at').limit(20000)
+  ]);
+  S.vocabAll = v.data || [];
+  S.vhist = {};
+  (a.data || []).forEach(x => (S.vhist[x.vocab_id] ||= []).push(x));
+}
+const GAPS = [0, 1, 3, 7, 14, 30]; // days to wait after N correct answers in a row
+const DAY = 86400000;
+// Words the student has missed at least once and that are due again, grouped by spelling
+function dueWords() {
+  const groups = new Map();
+  (S.vocabAll || []).forEach(w => {
+    const k = w.word.trim().toLocaleLowerCase('en');
+    const g = groups.get(k) || { w, hist: [] };
+    g.hist.push(...(S.vhist?.[w.id] || []));
+    groups.set(k, g);
+  });
+  const now = Date.now(), due = [];
+  let tracked = 0;
+  groups.forEach(g => {
+    const h = g.hist.sort((a, b) => a.created_at < b.created_at ? -1 : 1);
+    const misses = h.filter(x => !x.correct).length;
+    if (!misses) return;
+    tracked++;
+    let streak = 0; for (let i = h.length - 1; i >= 0 && h[i].correct; i--) streak++;
+    const last = new Date(h[h.length - 1].created_at).getTime();
+    if (streak === 0 || now - last >= GAPS[Math.min(streak, GAPS.length - 1)] * DAY) due.push({ ...g.w, misses, streak });
+  });
+  due.sort((a, b) => a.streak - b.streak || b.misses - a.misses);
+  return { due, tracked };
+}
+function logWord(w, ok) {
+  (S.vhist[w.id] ||= []).push({ vocab_id: w.id, correct: ok, created_at: new Date().toISOString() });
+  sb.from('vocab_attempts').insert({ vocab_id: w.id, correct: ok }).then(() => {});
 }
 
 /* ---------- auth ---------- */
@@ -87,6 +128,8 @@ function renderHome() {
   const dayQs = qs.filter(q => q.day === lastDay);
   const dayLeft = dayQs.filter(q => status(q) === 'new').length;
   const wrong = qs.filter(q => status(q) === 'x');
+  const wrongTests = [...new Set(wrong.map(q => q.subject + '|' + q.topic))].sort((a, b) => a.localeCompare(b, 'tr', { numeric: true }));
+  const { due, tracked } = dueWords();
   const pending = qs.filter(q => status(q) === 'w').length;
 
   const panels = Object.entries(SUBJECTS).map(([key, name]) => {
@@ -110,16 +153,33 @@ function renderHome() {
       <p>${dayQs.length} soru · ${dayLeft ? dayLeft + ' tanesi çözülmedi' : 'hepsi çözüldü'}</p></div>
       <button class="btn" id="startDay">${dayLeft ? 'Başla' : 'Tekrar çöz'}</button>
     </section>
+    <div class="grid2">
+      <section class="card subj"><h2>Yanlış defterim<span>${wrong.length} soru</span></h2>
+        ${wrong.length ? `<p class="small muted">Doğru çözdüğün soru defterden çıkar.</p>
+          ${wrongTests.map(k => { const [s, t] = k.split('|'); const n = wrong.filter(q => q.subject + '|' + q.topic === k).length;
+            return `<button class="row" data-wrong="${esc(k)}"><div class="rtop"><span class="rname">${esc(SUBJECTS[s])} · ${esc(t)}</span><span class="n x">${n} yanlış</span></div></button>`; }).join('')}
+          <div class="btns"><button class="btn" id="startWrong">Hepsini tekrar çöz (${wrong.length})</button></div>`
+        : '<p class="muted">Defterin boş. Yanlış yaptığın sorular burada toplanır, doğru çözünce çıkar.</p>'}
+      </section>
+      <section class="card subj"><h2>Kelime tekrarı<span>${tracked} kelime takipte</span></h2>
+        <p class="small muted">Bilemediğin kelimeler yeniden sorulur. Doğru bildikçe 1, 3, 7 ve 14 gün sonra tekrar gelir; yanlış yaparsan baştan başlar.</p>
+        ${due.length ? `<div class="chips">${due.slice(0, 12).map(w => `<span>${esc(w.word)}</span>`).join('')}${due.length > 12 ? `<span>+${due.length - 12}</span>` : ''}</div>
+          <div class="btns"><button class="btn" id="startWords">Kelimeleri tekrar et (${Math.min(due.length, 15)})</button></div>`
+        : `<p class="muted">${tracked ? 'Bugün tekrar edilecek kelime yok.' : 'Isınmada bilemediğin kelimeler burada birikecek.'}</p>`}
+      </section>
+    </div>
     <div class="grid2">${panels}</div>
     <div class="legend"><span><b style="background:var(--ok)"></b>Doğru</span><span><b style="background:var(--bad)"></b>Yanlış</span><span><b style="background:var(--wait)"></b>Cevap anahtarı bekleniyor</span></div>
-    <div class="btns">
-      <button class="btn ghost" id="startWrong" ${wrong.length ? '' : 'disabled'}>Yanlışlarımı tekrar çöz (${wrong.length})</button>
-    </div>
     ${pending ? `<p class="muted small">${pending} sorunun cevap anahtarı henüz eklenmedi. Eklenince sonuçlar kendiliğinden güncellenir.</p>` : ''}
   </div>`;
   document.getElementById('startDay').onclick = () => startQuiz(fmtDay(lastDay), dayLeft ? dayQs.filter(q => status(q) === 'new') : dayQs);
-  document.getElementById('startWrong').onclick = () => startQuiz('Yanlışlarım', wrong);
-  app.querySelectorAll('.row').forEach(r => r.onclick = () => {
+  const sw = document.getElementById('startWrong'); if (sw) sw.onclick = () => startQuiz('Yanlış defteri', wrong);
+  const sv = document.getElementById('startWords'); if (sv) sv.onclick = () => startReview(due.slice(0, 15));
+  app.querySelectorAll('[data-wrong]').forEach(r => r.onclick = () => {
+    const [s, t] = r.dataset.wrong.split('|');
+    startQuiz(`Yanlış defteri · ${t}`, wrong.filter(q => q.subject === s && q.topic === t));
+  });
+  app.querySelectorAll('[data-topic]').forEach(r => r.onclick = () => {
     const tq = qs.filter(q => q.subject === r.dataset.subj && q.topic === r.dataset.topic);
     const fresh = tq.filter(q => status(q) === 'new');
     startQuiz(`${SUBJECTS[r.dataset.subj]} · ${r.dataset.topic}`, fresh.length ? fresh : tq);
@@ -174,7 +234,7 @@ function renderWarm(q) {
     st.picked = +b.dataset.k;
     const ok = st.choices[st.picked] === w.meaning;
     z.vres[w.id] = ok;
-    sb.from('vocab_attempts').insert({ vocab_id: w.id, correct: ok }).then(() => {});
+    logWord(w, ok);
     renderWarm(q);
   });
   document.getElementById('quit').onclick = () => renderHome();
@@ -202,7 +262,7 @@ function renderQuestion() {
   let verdict = '';
   if (r) {
     if (r.correct == null) verdict = `<div class="verdict wait"><b>İşaretlendi.</b><p>Cevap anahtarı eklenince doğru mu yanlış mı burada göreceksin.</p></div>`;
-    else verdict = `<div class="verdict ${r.correct ? 'ok' : 'bad'}"><b>${r.correct ? 'Doğru!' : `Yanlış. Doğru cevap ${L[r.answer]}.`}</b>${r.explanation ? `<p>${esc(r.explanation)}</p>` : ''}</div>`;
+    else verdict = `<div class="verdict ${r.correct ? 'ok' : 'bad'}"><b>${r.correct ? 'Doğru!' : `Yanlış. Doğru cevap ${L[r.answer]}.`}</b>${r.explanation ? `<p>${esc(r.explanation)}</p>` : ''}${!r.correct && z.vocab[q.id]?.length ? `<p class="small">Bu sorunun kelimelerine bir daha bak:</p><div class="chips">${z.vocab[q.id].map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : ''}</div>`;
   }
   const last = z.i === z.list.length - 1;
   app.innerHTML = `
@@ -244,7 +304,58 @@ function renderSummary() {
     <p class="muted">${rs.length} soru çözüldü.</p>
     <div class="score"><div class="o"><b>${o}</b>doğru</div><div class="x"><b>${x}</b>yanlış</div><div class="w"><b>${w}</b>bekliyor</div></div>
     ${vr.length ? `<p>Kelimeler: <b>${vr.length} kelimeden ${vo} tanesini</b> bildin.</p>` : ''}
-    ${x ? '<p>Yanlışlarını ana sayfadaki "Yanlışlarımı tekrar çöz" ile yeniden deneyebilirsin.</p>' : ''}
+    ${x ? '<p>Yanlışların ana sayfadaki "Yanlış defterim" bölümüne eklendi. Oradan tekrar çözebilirsin.</p>' : ''}
+    <div class="btns"><button class="btn" id="home">Ana sayfa</button></div>
+  </div>`;
+  document.getElementById('home').onclick = renderHome;
+}
+
+/* ---------- word review ---------- */
+function startReview(words) {
+  if (!words.length) return toast('Tekrar edilecek kelime yok.');
+  const meanings = [...new Set((S.vocabAll || []).map(w => w.meaning))];
+  S.quiz = { review: true, words, i: 0, picked: null, choices: null, res: [], meanings };
+  renderReview();
+}
+function renderReview() {
+  const z = S.quiz, w = z.words[z.i];
+  z.choices ||= choicesFor(w, z);
+  const done = z.picked != null, last = z.i === z.words.length - 1;
+  app.innerHTML = `
+  <article class="sheet warm">
+    <div class="sheet-head"><span>Kelime tekrarı</span><span>${z.i + 1}/${z.words.length}</span></div>
+    <div class="track" aria-hidden="true">${z.words.map((x, k) => `<span class="${z.res[k] == null ? '' : z.res[k] ? 'o' : 'x'} ${k === z.i ? 'cur' : ''}"></span>`).join('')}</div>
+    <div class="word">${esc(w.word)}</div>
+    <p class="muted small" style="text-align:center;margin:0 16px 10px">Anlamı hangisi?${w.misses > 1 ? ` · ${w.misses} kez yanlış yapıldı` : ''}</p>
+    <div class="opts">${z.choices.map((m, k) => {
+      let cls = '';
+      if (done) { if (m === w.meaning) cls = 'right'; else if (k === z.picked) cls = 'wrong'; }
+      return `<button class="opt ${cls}" data-k="${k}" ${done ? 'disabled' : ''}><span class="bub">${L[k]}</span><span>${esc(m)}</span></button>`;
+    }).join('')}</div>
+    <div class="sheet-foot">
+      <button class="btn ghost" id="quit">Ana sayfa</button>
+      ${done ? `<button class="btn" id="wnext">${last ? 'Bitir' : 'Sonraki kelime'}</button>` : ''}
+    </div>
+  </article>`;
+  app.querySelectorAll('.opt:not(:disabled)').forEach(b => b.onclick = () => {
+    z.picked = +b.dataset.k;
+    const ok = z.choices[z.picked] === w.meaning;
+    z.res[z.i] = ok;
+    logWord(w, ok);
+    renderReview();
+  });
+  document.getElementById('quit').onclick = () => renderHome();
+  const nx = document.getElementById('wnext');
+  if (nx) nx.onclick = () => { if (last) renderReviewSummary(); else { z.i++; z.picked = null; z.choices = null; renderReview(); } };
+  window.scrollTo({ top: 0 });
+}
+function renderReviewSummary() {
+  const z = S.quiz, ok = z.res.filter(Boolean).length, missed = z.words.filter((w, k) => !z.res[k]);
+  app.innerHTML = `
+  <div class="card">
+    <h1>Kelime tekrarı</h1>
+    <div class="score"><div class="o"><b>${ok}</b>bildin</div><div class="x"><b>${missed.length}</b>bilemedin</div><div class="w"><b>${z.words.length}</b>kelime</div></div>
+    ${missed.length ? `<p>Bunlar yakında yeniden sorulacak, bir kez daha oku:</p><div class="chips">${missed.map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : '<p>Hepsini bildin. Bu kelimeler birkaç gün sonra yeniden sorulacak.</p>'}
     <div class="btns"><button class="btn" id="home">Ana sayfa</button></div>
   </div>`;
   document.getElementById('home').onclick = renderHome;
@@ -293,13 +404,14 @@ async function renderAdmin() {
       <button data-t="ekle" aria-pressed="${t === 'ekle'}">Soru ekle</button>
       <button data-t="cevap" aria-pressed="${t === 'cevap'}">Cevap anahtarı</button>
       <button data-t="ilerleme" aria-pressed="${t === 'ilerleme'}">İlerleme</button>
+      <button data-t="rapor" aria-pressed="${t === 'rapor'}">Haftalık rapor</button>
     </div>
     <div id="pane"><p class="muted">Yükleniyor…</p></div>
   </div>`;
   document.getElementById('back').onclick = async () => { await loadQuestions(); renderHome(); };
   app.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { S.adminTab = b.dataset.t; renderAdmin(); });
   const pane = document.getElementById('pane');
-  if (t === 'ekle') adminAdd(pane); else if (t === 'cevap') adminKey(pane); else adminProgress(pane);
+  if (t === 'ekle') adminAdd(pane); else if (t === 'cevap') adminKey(pane); else if (t === 'rapor') adminReport(pane); else adminProgress(pane);
 }
 
 // Cevap anahtarı metni: "1-A", "2) c", "3. B", tek başına "D" ya da tek satırda "ABCDA..." olabilir.
@@ -507,6 +619,56 @@ async function adminProgress(pane) {
       <p class="small">Kelime ısınması: ${vm.length ? `${vm.length} cevaptan ${vok} doğru (%${Math.round(vok / vm.length * 100)})` : 'henüz yok'}</p>
       <div class="scroll"><table><thead><tr><th>Ders</th><th>Çözülen</th><th>Doğru</th><th>Yanlış</th><th>Bekleyen</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
   }).join('') : '<div class="card"><p class="muted">Henüz öğrenci hesabı yok. Kardeşin uygulamada "Hesabım yok" ile kaydolunca burada görünür.</p></div>';
+}
+
+async function adminReport(pane) {
+  const since = new Date(Date.now() - 6 * DAY); since.setHours(0, 0, 0, 0);
+  const [p, a, q, va, v] = await Promise.all([
+    sb.from('profiles').select('id,display_name,role'),
+    sb.from('attempts').select('user_id,question_id,chosen,created_at').order('created_at', { ascending: false }).limit(10000),
+    sb.from('questions').select('id,subject,topic,answer'),
+    sb.from('vocab_attempts').select('user_id,vocab_id,correct,created_at').gte('created_at', since.toISOString()).limit(20000),
+    sb.from('vocab').select('id,word,meaning').limit(5000)
+  ]);
+  if (p.error || a.error || q.error || va.error) { pane.innerHTML = `<p>Veriler okunamadı.</p>`; return; }
+  const qm = new Map(q.data.map(x => [x.id, x])), vm = new Map((v.data || []).map(x => [x.id, x]));
+  const days = [...Array(7)].map((_, i) => { return new Date(since.getTime() + i * DAY + 12 * 3600000); });
+  const dkey = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const people = [...p.data].sort((x, y) => (x.role === 'student' ? 0 : 1) - (y.role === 'student' ? 0 : 1));
+  const range = `${days[0].toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })} – ${days[6].toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })}`;
+  const cards = people.map(s => {
+    const mineAll = a.data.filter(x => x.user_id === s.id);
+    const week = mineAll.filter(x => new Date(x.created_at) >= since);
+    const vweek = va.data.filter(x => x.user_id === s.id);
+    if (s.role !== 'student' && !week.length && !vweek.length) return '';
+    const active = new Set([...week, ...vweek].map(x => dkey(new Date(x.created_at))));
+    const perTest = new Map();
+    week.forEach(x => {
+      const qq = qm.get(x.question_id); if (!qq) return;
+      const k = `${SUBJECTS[qq.subject]} · ${qq.topic}`, t = perTest.get(k) || { n: 0, o: 0, x: 0 };
+      t.n++; if (qq.answer != null) { if (qq.answer === x.chosen) t.o++; else t.x++; }
+      perTest.set(k, t);
+    });
+    const tests = [...perTest.entries()].sort((m, n) => (m[1].o / (m[1].o + m[1].x || 1)) - (n[1].o / (n[1].o + n[1].x || 1)));
+    const tot = tests.reduce((m, [, t]) => ({ n: m.n + t.n, o: m.o + t.o, x: m.x + t.x }), { n: 0, o: 0, x: 0 });
+    const miss = new Map();
+    vweek.filter(x => !x.correct).forEach(x => { const w = vm.get(x.vocab_id); if (!w) return; const k = w.word.toLocaleLowerCase('en'); const m = miss.get(k) || { w, n: 0 }; m.n++; miss.set(k, m); });
+    const topMiss = [...miss.values()].sort((m, n) => n.n - m.n).slice(0, 12);
+    const vok = vweek.filter(x => x.correct).length;
+    const latest = new Map(); mineAll.forEach(x => { if (!latest.has(x.question_id)) latest.set(x.question_id, x); });
+    const openWrong = [...latest.values()].filter(x => { const qq = qm.get(x.question_id); return qq && qq.answer != null && qq.answer !== x.chosen; }).length;
+    return `<div class="card" style="margin-bottom:16px"><h2>${esc(s.display_name)}${s.role === 'admin' ? ' <span class="muted small">(yönetici)</span>' : ''}</h2>
+      <p class="small">7 günün <b>${active.size}</b> gününde çalıştı.</p>
+      <div class="days">${days.map(d => `<span class="${active.has(dkey(d)) ? 'on' : ''}"><b></b>${d.toLocaleDateString('tr-TR', { weekday: 'short' })}</span>`).join('')}</div>
+      <div class="score"><div class="w"><b>${tot.n}</b>soru çözdü</div><div class="o"><b>${tot.o}</b>doğru</div><div class="x"><b>${tot.x}</b>yanlış</div></div>
+      ${tests.length ? `<h3>Testlere göre (en zorlandığı üstte)</h3><div class="scroll"><table><thead><tr><th>Test</th><th>Çözülen</th><th>Doğru</th><th>Yanlış</th><th>Başarı</th></tr></thead><tbody>
+        ${tests.map(([k, t]) => `<tr><td>${esc(k)}</td><td>${t.n}</td><td>${t.o}</td><td>${t.x}</td><td>${t.o + t.x ? '%' + Math.round(t.o / (t.o + t.x) * 100) : '–'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Bu hafta soru çözmedi.</p>'}
+      <h3>Kelimeler</h3>
+      <p class="small">${vweek.length ? `${vweek.length} kelime cevabından ${vok} doğru (%${Math.round(vok / vweek.length * 100)}).` : 'Bu hafta kelime çalışmadı.'}</p>
+      ${topMiss.length ? `<p class="small">En çok zorlandığı kelimeler:</p><div class="chips">${topMiss.map(m => `<span>${esc(m.w.word)} = ${esc(m.w.meaning)}${m.n > 1 ? ` (${m.n} kez)` : ''}</span>`).join('')}</div>` : ''}
+      <p class="small" style="margin-top:12px">Yanlış defterinde şu an <b>${openWrong}</b> soru var.</p></div>`;
+  }).join('');
+  pane.innerHTML = `<p class="muted small">Son 7 gün: ${range}</p>` + (cards || '<div class="card"><p class="muted">Bu hafta hiç çalışma yok. Kardeşin kaydolup soru çözünce burada görünür.</p></div>');
 }
 
 /* ---------- boot ---------- */

@@ -23,7 +23,10 @@ window.LGS_CONFIG = { supabaseUrl: 'preview', supabaseAnonKey: 'preview' };
       ...[['be crazy about', 'bir şeye bayılmak'], ['can\'t stand', 'dayanamamak, hiç sevmemek'], ['don\'t mind', 'sorun etmemek'], ['chores', 'ev işleri'], ['enjoy', 'keyif almak']].map(([word, meaning], i) => ({ id: 110 + i, question_id: 8, position: i, word, meaning, source: i === 3 ? 'ek' : 'liste' })),
       ...[['reliable', 'güvenilir'], ['honest', 'dürüst'], ['generous', 'cömert'], ['selfish', 'bencil'], ['supportive', 'destekleyici']].map(([word, meaning], i) => ({ id: 120 + i, question_id: 3, position: i, word, meaning, source: 'liste' }))
     ],
-    vocab_attempts: [],
+    vocab_attempts: [
+      ...[[100, false], [101, true], [102, false], [110, false], [111, true], [120, false]].map(([vocab_id, correct], i) => ({ id: 500 + i, user_id: ME, vocab_id, correct, created_at: new Date(Date.now() - 2 * 864e5).toISOString() })),
+      ...[[120, false], [123, false], [123, false], [100, true], [110, false]].map(([vocab_id, correct], i) => ({ id: 600 + i, user_id: KID, vocab_id, correct, created_at: new Date(Date.now() - (i + 1) * 864e5).toISOString() }))
+    ],
     attempts: [
       { id: 1, user_id: KID, question_id: 1, chosen: 0, created_at: new Date(Date.now() - 864e5).toISOString() },
       { id: 2, user_id: KID, question_id: 2, chosen: 2, created_at: new Date(Date.now() - 864e5).toISOString() },
@@ -48,8 +51,9 @@ window.LGS_CONFIG = { supabaseUrl: 'preview', supabaseAnonKey: 'preview' };
     const b = {
       select() { return b; }, order() { return b; }, limit(n) { lim = n; return b; },
       eq(k, v) { filters.push(r => r[k] === v); return b; },
+      gte(k, v) { filters.push(r => r[k] >= v); return b; },
       in(k, vs) { filters.push(r => vs.includes(r[k])); return b; },
-      insert(list) { if (!Array.isArray(list)) list = [list]; list.forEach(r => db[table].push({ id: ++qid, ...r })); return ok(null); },
+      insert(list) { if (!Array.isArray(list)) list = [list]; list.forEach(r => db[table].push({ id: ++qid, user_id: ME, created_at: new Date().toISOString(), ...r })); return ok(null); },
       update(p) { patch = p; return b; },
       maybeSingle() { return b.then(r => ({ data: r.data[0] || null, error: null })); },
       then(res, rej) {
