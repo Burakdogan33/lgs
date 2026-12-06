@@ -410,6 +410,9 @@ async function adminKey(pane) {
   const { data, error } = await sb.from('questions').select('id,day,subject,topic,prompt,image_url,options,answer,explanation').order('day', { ascending: false }).order('id').limit(500);
   if (error) { pane.innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
   data.sort((a, b) => a.day === b.day ? a.id - b.id : a.day < b.day ? 1 : -1);
+  const vq = await sb.from('vocab').select('question_id,position,word,meaning,source').in('question_id', data.map(q => q.id));
+  const vmap = {};
+  (vq.data || []).sort((a, b) => a.position - b.position).forEach(w => (vmap[w.question_id] ||= []).push(w));
   const showAll = pane.dataset.all === '1';
   const list = showAll ? data : data.filter(q => q.answer == null);
   const groups = [...new Set(data.map(q => q.day + '|' + q.subject))];
@@ -433,6 +436,7 @@ async function adminKey(pane) {
         <div class="small muted">${esc(fmtDay(q.day))} · ${esc(SUBJECTS[q.subject])} · ${esc(q.topic)}</div>
         ${q.prompt ? `<div>${esc(q.prompt.slice(0, 160))}</div>` : ''}
         ${q.image_url ? `<img class="kimg" src="${esc(q.image_url)}" alt="Soru resmi">` : ''}
+        ${vmap[q.id] ? `<div class="chips">${vmap[q.id].map(w => `<span class="${w.source === 'ek' ? 'ek' : ''}">${esc(w.word)} = ${esc(w.meaning)}${w.source === 'ek' ? ' (ek)' : ''}</span>`).join('')}</div>` : ''}
         <div class="letters">${L.map((l, k) => `<button data-k="${k}" aria-pressed="${q.answer === k}" title="${esc(q.options[k])}">${l}</button>`).join('')}</div>
         <label for="ex${q.id}" class="small">Açıklama (isteğe bağlı)</label><input id="ex${q.id}" value="${esc(q.explanation || '')}">
         <div class="btns" style="margin-top:8px"><button class="btn small" data-save>Kaydet</button></div>
