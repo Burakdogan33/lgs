@@ -152,11 +152,29 @@ create policy "kelime çözüm: kendi" on public.vocab_attempts for select using
 drop policy if exists "kelime çözüm: kendi ekler" on public.vocab_attempts;
 create policy "kelime çözüm: kendi ekler" on public.vocab_attempts for insert with check (user_id = auth.uid());
 
+-- Konuşma soruları: yanlış cevaptan sonra "Linda ne diyor?" ---------------
+create table if not exists public.lines (
+  id bigserial primary key,
+  question_id bigint not null references public.questions(id) on delete cascade,
+  position smallint not null default 0,
+  speaker text not null,
+  quote text not null,          -- sorudaki İngilizce cümle
+  options jsonb not null,       -- 4 Türkçe seçenek
+  answer smallint not null check (answer between 0 and 3),
+  created_at timestamptz not null default now()
+);
+create index if not exists lines_q_idx on public.lines (question_id, position);
+alter table public.lines enable row level security;
+drop policy if exists "konuşma: herkes okur" on public.lines;
+create policy "konuşma: herkes okur" on public.lines for select to authenticated using (true);
+drop policy if exists "konuşma: yönetici yazar" on public.lines;
+create policy "konuşma: yönetici yazar" on public.lines for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
 -- Tablo izinleri: yeni Supabase projeleri tabloları otomatik açmıyor.
 -- Kimin neyi göreceğini yukarıdaki güvenlik kuralları (RLS) belirler.
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on public.profiles, public.questions, public.attempts,
-  public.vocab, public.vocab_attempts to authenticated;
+  public.vocab, public.vocab_attempts, public.lines to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
 
 -- Soru resimleri (Storage) ----------------------------------------------

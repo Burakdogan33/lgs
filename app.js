@@ -190,14 +190,17 @@ function renderHome() {
 async function startQuiz(title, list) {
   if (!list.length) return toast('Burada çözülecek soru yok.');
   const ids = list.map(q => q.id);
-  const [v, pool] = await Promise.all([
+  const [v, pool, ln] = await Promise.all([
     sb.from('vocab').select('id,question_id,position,word,meaning').in('question_id', ids),
-    sb.from('vocab').select('meaning').limit(400)
+    sb.from('vocab').select('meaning').limit(400),
+    sb.from('lines').select('id,question_id,position,speaker,quote,options,answer').in('question_id', ids)
   ]);
+  const lines = {};
+  (ln.data || []).sort((a, b) => a.position - b.position).forEach(l => (lines[l.question_id] ||= []).push(l));
   const vocab = {};
   (v.data || []).sort((a, b) => a.position - b.position).forEach(w => (vocab[w.question_id] ||= []).push(w));
   const meanings = [...new Set([...(v.data || []), ...(pool.data || [])].map(w => w.meaning))];
-  S.quiz = { title, list: ids, i: 0, sel: null, res: {}, vocab, meanings, warm: {}, vres: {} };
+  S.quiz = { title, list: ids, i: 0, sel: null, res: {}, vocab, meanings, warm: {}, vres: {}, lines, talk: {} };
   renderQuestion();
 }
 
@@ -265,6 +268,7 @@ function renderQuestion() {
     else verdict = `<div class="verdict ${r.correct ? 'ok' : 'bad'}"><b>${r.correct ? 'Doğru!' : `Yanlış. Doğru cevap ${L[r.answer]}.`}</b>${r.explanation ? `<p>${esc(r.explanation)}</p>` : ''}${!r.correct && z.vocab[q.id]?.length ? `<p class="small">Bu sorunun kelimelerine bir daha bak:</p><div class="chips">${z.vocab[q.id].map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : ''}</div>`;
   }
   const last = z.i === z.list.length - 1;
+  const talkDue = r && r.correct === false && z.lines[q.id]?.length && !z.talk[q.id]?.done;
   app.innerHTML = `
   <article class="sheet">
     <div class="sheet-head"><span>${esc(SUBJECTS[q.subject])} · ${esc(q.topic)}</span><span>${z.i + 1}/${z.list.length}</span></div>
@@ -274,7 +278,8 @@ function renderQuestion() {
     ${verdict}
     <div class="sheet-foot">
       <button class="btn ghost" id="quit">Ana sayfa</button>
-      ${r ? `<button class="btn" id="next">${last ? 'Sonucu gör' : 'Sonraki soru'}</button>`
+      ${talkDue ? `<button class="btn" id="talk">Konuşmaları anlayalım (${z.lines[q.id].length})</button>`
+        : r ? `<button class="btn" id="next">${last ? 'Sonucu gör' : 'Sonraki soru'}</button>`
           : `<button class="btn" id="submit" ${z.sel == null ? 'disabled' : ''}>İşaretle</button>`}
     </div>
   </article>`;
@@ -291,6 +296,36 @@ function renderQuestion() {
   };
   const nx = document.getElementById('next');
   if (nx) nx.onclick = () => { if (last) renderSummary(); else { z.i++; z.sel = null; renderQuestion(); } };
+  const tk = document.getElementById('talk');
+  if (tk) tk.onclick = () => renderTalk(q);
+  window.scrollTo({ top: 0 });
+}
+
+// After a wrong answer: "Linda ne diyor?" for each speaker in the question
+function renderTalk(q) {
+  const z = S.quiz, ls = z.lines[q.id], st = z.talk[q.id] ||= { i: 0, picked: null, res: [] };
+  const l = ls[st.i], done = st.picked != null, lastLine = st.i === ls.length - 1;
+  app.innerHTML = `
+  <article class="sheet warm">
+    <div class="sheet-head"><span>Konuşmaları anlayalım · soru ${z.i + 1}</span><span>${st.i + 1}/${ls.length}</span></div>
+    <div class="track" aria-hidden="true">${ls.map((x, k) => `<span class="${st.res[k] == null ? '' : st.res[k] ? 'o' : 'x'} ${k === st.i ? 'cur' : ''}"></span>`).join('')}</div>
+    ${q.image_url ? `<details class="qpeek"><summary>Soruyu göster</summary><img src="${esc(q.image_url)}" alt="Soru"></details>` : ''}
+    <blockquote class="quote"><b>${esc(l.speaker)}:</b> “${esc(l.quote)}”</blockquote>
+    <p class="talkq">${esc(l.speaker)} ne diyor?</p>
+    <div class="opts">${l.options.map((m, k) => {
+      let cls = '';
+      if (done) { if (k === l.answer) cls = 'right'; else if (k === st.picked) cls = 'wrong'; }
+      return `<button class="opt ${cls}" data-k="${k}" ${done ? 'disabled' : ''}><span class="bub">${L[k]}</span><span>${esc(m)}</span></button>`;
+    }).join('')}</div>
+    <div class="sheet-foot">
+      <button class="btn ghost" id="quit">Ana sayfa</button>
+      ${done ? `<button class="btn" id="tnext">${lastLine ? 'Soruya dön' : 'Sonraki konuşma'}</button>` : ''}
+    </div>
+  </article>`;
+  app.querySelectorAll('.opt:not(:disabled)').forEach(b => b.onclick = () => { st.picked = +b.dataset.k; st.res[st.i] = st.picked === l.answer; renderTalk(q); });
+  document.getElementById('quit').onclick = () => renderHome();
+  const nx = document.getElementById('tnext');
+  if (nx) nx.onclick = () => { if (lastLine) { st.done = true; renderQuestion(); } else { st.i++; st.picked = null; renderTalk(q); } };
   window.scrollTo({ top: 0 });
 }
 
