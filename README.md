@@ -23,6 +23,7 @@
 - **Not defteri cevap anahtarı:** Her satırda bir cevap, soru sırasıyla: `1-A`, `2) C`, `3. B` ya da sadece `D`. Tek satırda `ABCDA` da olur. Sonradan Yönetim > Cevap anahtarı > Not defterinden toplu cevap ile de eklenir.
 - **Tablodan yapıştır:** Excel ya da Google Sheets'te soruları seç, kopyala, Yönetim > Soru ekle'ye yapıştır. Sütunlar: `ders, konu, soru, A, B, C, D, cevap, açıklama, resim adresi`. Örnek: `sablon.csv`.
 - **Cevap anahtarı:** Yönetim > Cevap anahtarı'nda her soru için harfe dokun, istersen açıklama yaz.
+- **Kelime ısınması:** her sorudan önce o soruyla ilgili 5 kelime sorulur (kelime → anlamı, 4 şık). Kelimeler `vocab` tablosunda durur; `source = 'liste'` senin kelime sayfandan, `'ek'` sayfada olmayıp Claude'un eklediği kelimeler.
 - **İlerleme:** Yönetim > İlerleme'de kardeşinin ders ders doğru/yanlış sayısı.
 
 ## Önizleme

@@ -18,6 +18,12 @@ window.LGS_CONFIG = { supabaseUrl: 'preview', supabaseAnonKey: 'preview' };
       Q(0, 'ingilizce', 'Teen Life', 'I prefer reading books ______ watching TV.', ['than', 'to', 'from', 'with'], null, null),
       Q(0, 'ingilizce', 'Teen Life', 'Kerem: I\'m crazy about basketball, but I can\'t stand doing chores. I don\'t mind listening to pop music.\n\nWhich of the following is TRUE about Kerem?', ['He hates basketball.', 'He enjoys doing chores.', 'He is OK with pop music.', 'He can\'t stand pop music.'], 2, '"I don\'t mind" = sorun etmem, yani pop müzik dinlemek onun için uygun.')
     ],
+    vocab: [
+      ...[['prefer', 'tercih etmek'], ['reading', 'okumak, okuma'], ['watch', 'izlemek'], ['free time', 'boş zaman'], ['hobby', 'hobi, uğraş']].map(([word, meaning], i) => ({ id: 100 + i, question_id: 7, position: i, word, meaning, source: 'liste' })),
+      ...[['be crazy about', 'bir şeye bayılmak'], ['can\'t stand', 'dayanamamak, hiç sevmemek'], ['don\'t mind', 'sorun etmemek'], ['chores', 'ev işleri'], ['enjoy', 'keyif almak']].map(([word, meaning], i) => ({ id: 110 + i, question_id: 8, position: i, word, meaning, source: i === 3 ? 'ek' : 'liste' })),
+      ...[['reliable', 'güvenilir'], ['honest', 'dürüst'], ['generous', 'cömert'], ['selfish', 'bencil'], ['supportive', 'destekleyici']].map(([word, meaning], i) => ({ id: 120 + i, question_id: 3, position: i, word, meaning, source: 'liste' }))
+    ],
+    vocab_attempts: [],
     attempts: [
       { id: 1, user_id: KID, question_id: 1, chosen: 0, created_at: new Date(Date.now() - 864e5).toISOString() },
       { id: 2, user_id: KID, question_id: 2, chosen: 2, created_at: new Date(Date.now() - 864e5).toISOString() },
@@ -42,7 +48,8 @@ window.LGS_CONFIG = { supabaseUrl: 'preview', supabaseAnonKey: 'preview' };
     const b = {
       select() { return b; }, order() { return b; }, limit(n) { lim = n; return b; },
       eq(k, v) { filters.push(r => r[k] === v); return b; },
-      insert(list) { list.forEach(r => db[table].push({ id: ++qid, ...r })); return ok(null); },
+      in(k, vs) { filters.push(r => vs.includes(r[k])); return b; },
+      insert(list) { if (!Array.isArray(list)) list = [list]; list.forEach(r => db[table].push({ id: ++qid, ...r })); return ok(null); },
       update(p) { patch = p; return b; },
       maybeSingle() { return b.then(r => ({ data: r.data[0] || null, error: null })); },
       then(res, rej) {

@@ -121,6 +121,37 @@ grant execute on function public.get_questions() to authenticated;
 grant execute on function public.submit_answer(bigint, smallint) to authenticated;
 grant execute on function public.is_admin() to authenticated;
 
+-- Kelime ısınması: her sorudan önce sorulan kelimeler -------------------
+create table if not exists public.vocab (
+  id bigserial primary key,
+  question_id bigint not null references public.questions(id) on delete cascade,
+  position smallint not null default 0,
+  word text not null,
+  meaning text not null,
+  source text not null default 'liste' check (source in ('liste','ek')),  -- liste: senin sayfandan, ek: Claude ekledi
+  created_at timestamptz not null default now()
+);
+create index if not exists vocab_q_idx on public.vocab (question_id, position);
+
+create table if not exists public.vocab_attempts (
+  id bigserial primary key,
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  vocab_id bigint not null references public.vocab(id) on delete cascade,
+  correct boolean not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.vocab enable row level security;
+alter table public.vocab_attempts enable row level security;
+drop policy if exists "kelime: herkes okur" on public.vocab;
+create policy "kelime: herkes okur" on public.vocab for select to authenticated using (true);
+drop policy if exists "kelime: yönetici yazar" on public.vocab;
+create policy "kelime: yönetici yazar" on public.vocab for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "kelime çözüm: kendi" on public.vocab_attempts;
+create policy "kelime çözüm: kendi" on public.vocab_attempts for select using (user_id = auth.uid() or public.is_admin());
+drop policy if exists "kelime çözüm: kendi ekler" on public.vocab_attempts;
+create policy "kelime çözüm: kendi ekler" on public.vocab_attempts for insert with check (user_id = auth.uid());
+
 -- Soru resimleri (Storage) ----------------------------------------------
 insert into storage.buckets (id, name, public) values ('sorular', 'sorular', true)
   on conflict (id) do nothing;

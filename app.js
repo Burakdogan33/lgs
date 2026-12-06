@@ -126,15 +126,66 @@ function renderHome() {
 }
 
 /* ---------- quiz ---------- */
-function startQuiz(title, list) {
+async function startQuiz(title, list) {
   if (!list.length) return toast('Burada çözülecek soru yok.');
-  S.quiz = { title, list: list.map(q => q.id), i: 0, sel: null, res: {} };
+  const ids = list.map(q => q.id);
+  const [v, pool] = await Promise.all([
+    sb.from('vocab').select('id,question_id,position,word,meaning').in('question_id', ids),
+    sb.from('vocab').select('meaning').limit(400)
+  ]);
+  const vocab = {};
+  (v.data || []).sort((a, b) => a.position - b.position).forEach(w => (vocab[w.question_id] ||= []).push(w));
+  const meanings = [...new Set([...(v.data || []), ...(pool.data || [])].map(w => w.meaning))];
+  S.quiz = { title, list: ids, i: 0, sel: null, res: {}, vocab, meanings, warm: {}, vres: {} };
   renderQuestion();
+}
+
+// Distractors: other meanings from the word lists, shuffled
+const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function choicesFor(w, z) {
+  const others = shuffle(z.meanings.filter(m => m !== w.meaning)).slice(0, 3);
+  return shuffle([w.meaning, ...others]);
+}
+
+function renderWarm(q) {
+  const z = S.quiz, words = z.vocab[q.id], st = z.warm[q.id] ||= { i: 0, picked: null, choices: null };
+  const w = words[st.i];
+  st.choices ||= choicesFor(w, z);
+  const done = st.picked != null;
+  const lastWord = st.i === words.length - 1;
+  app.innerHTML = `
+  <article class="sheet warm">
+    <div class="sheet-head"><span>Kelime ısınması · soru ${z.i + 1}</span><span>${st.i + 1}/${words.length}</span></div>
+    <div class="track" aria-hidden="true">${words.map((x, k) => { const r = z.vres[x.id]; return `<span class="${r == null ? '' : r ? 'o' : 'x'} ${k === st.i ? 'cur' : ''}"></span>`; }).join('')}</div>
+    <div class="word">${esc(w.word)}</div>
+    <p class="muted small" style="text-align:center;margin:0 16px 10px">Anlamı hangisi?</p>
+    <div class="opts">${st.choices.map((m, k) => {
+      let cls = '';
+      if (done) { if (m === w.meaning) cls = 'right'; else if (k === st.picked) cls = 'wrong'; }
+      return `<button class="opt ${cls}" data-k="${k}" ${done ? 'disabled' : ''}><span class="bub">${L[k]}</span><span>${esc(m)}</span></button>`;
+    }).join('')}</div>
+    <div class="sheet-foot">
+      <button class="btn ghost" id="quit">Ana sayfa</button>
+      ${done ? `<button class="btn" id="wnext">${lastWord ? 'Soruya geç' : 'Sonraki kelime'}</button>` : ''}
+    </div>
+  </article>`;
+  app.querySelectorAll('.opt:not(:disabled)').forEach(b => b.onclick = () => {
+    st.picked = +b.dataset.k;
+    const ok = st.choices[st.picked] === w.meaning;
+    z.vres[w.id] = ok;
+    sb.from('vocab_attempts').insert({ vocab_id: w.id, correct: ok }).then(() => {});
+    renderWarm(q);
+  });
+  document.getElementById('quit').onclick = () => renderHome();
+  const nx = document.getElementById('wnext');
+  if (nx) nx.onclick = () => { if (lastWord) st.i = 'done'; else { st.i++; st.picked = null; st.choices = null; } renderQuestion(); };
+  window.scrollTo({ top: 0 });
 }
 
 function renderQuestion() {
   const z = S.quiz, q = S.questions.find(x => x.id === z.list[z.i]);
   const r = z.res[q.id];
+  if (!r && z.vocab[q.id]?.length && z.warm[q.id]?.i !== 'done') return renderWarm(q);
   const track = z.list.map((id, k) => {
     const rr = z.res[id];
     const cls = rr ? (rr.correct == null ? 'w' : rr.correct ? 'o' : 'x') : '';
@@ -185,11 +236,13 @@ function renderQuestion() {
 function renderSummary() {
   const z = S.quiz, rs = Object.values(z.res);
   const o = rs.filter(r => r.correct === true).length, x = rs.filter(r => r.correct === false).length, w = rs.filter(r => r.correct == null).length;
+  const vr = Object.values(z.vres), vo = vr.filter(Boolean).length;
   app.innerHTML = `
   <div class="card">
     <h1>${esc(z.title)}</h1>
     <p class="muted">${rs.length} soru çözüldü.</p>
     <div class="score"><div class="o"><b>${o}</b>doğru</div><div class="x"><b>${x}</b>yanlış</div><div class="w"><b>${w}</b>bekliyor</div></div>
+    ${vr.length ? `<p>Kelimeler: <b>${vr.length} kelimeden ${vo} tanesini</b> bildin.</p>` : ''}
     ${x ? '<p>Yanlışlarını ana sayfadaki "Yanlışlarımı tekrar çöz" ile yeniden deneyebilirsin.</p>' : ''}
     <div class="btns"><button class="btn" id="home">Ana sayfa</button></div>
   </div>`;
@@ -423,10 +476,11 @@ async function adminKey(pane) {
 }
 
 async function adminProgress(pane) {
-  const [p, a, q] = await Promise.all([
+  const [p, a, q, va] = await Promise.all([
     sb.from('profiles').select('id,display_name,role'),
     sb.from('attempts').select('user_id,question_id,chosen,created_at').order('created_at', { ascending: false }).limit(5000),
-    sb.from('questions').select('id,subject,answer')
+    sb.from('questions').select('id,subject,answer'),
+    sb.from('vocab_attempts').select('user_id,correct').limit(20000)
   ]);
   if (p.error || a.error || q.error) { pane.innerHTML = `<p>Veriler okunamadı.</p>`; return; }
   const qm = new Map(q.data.map(x => [x.id, x]));
@@ -442,8 +496,10 @@ async function adminProgress(pane) {
       return `<tr><td>${name}</td><td>${mine.length}/${total}</td><td>${o}</td><td>${mine.length - o - w}</td><td>${w}</td></tr>`;
     }).join('');
     const lastAt = a.data.find(x => x.user_id === s.id)?.created_at;
+    const vm = (va.data || []).filter(x => x.user_id === s.id), vok = vm.filter(x => x.correct).length;
     return `<div class="card" style="margin-bottom:16px"><h2>${esc(s.display_name)}</h2>
       <p class="muted small">Son çalışma: ${lastAt ? new Date(lastAt).toLocaleString('tr-TR') : 'henüz yok'}</p>
+      <p class="small">Kelime ısınması: ${vm.length ? `${vm.length} cevaptan ${vok} doğru (%${Math.round(vok / vm.length * 100)})` : 'henüz yok'}</p>
       <div class="scroll"><table><thead><tr><th>Ders</th><th>Çözülen</th><th>Doğru</th><th>Yanlış</th><th>Bekleyen</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
   }).join('') : '<div class="card"><p class="muted">Henüz öğrenci hesabı yok. Kardeşin uygulamada "Hesabım yok" ile kaydolunca burada görünür.</p></div>';
 }
