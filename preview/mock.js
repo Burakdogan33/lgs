@@ -23,6 +23,10 @@ window.LGS_CONFIG = { supabaseUrl: 'preview', supabaseAnonKey: 'preview' };
       ...[['be crazy about', 'bir şeye bayılmak'], ['can\'t stand', 'dayanamamak, hiç sevmemek'], ['don\'t mind', 'sorun etmemek'], ['chores', 'ev işleri'], ['enjoy', 'keyif almak']].map(([word, meaning], i) => ({ id: 110 + i, question_id: 8, position: i, word, meaning, source: i === 3 ? 'ek' : 'liste' })),
       ...[['reliable', 'güvenilir'], ['honest', 'dürüst'], ['generous', 'cömert'], ['selfish', 'bencil'], ['supportive', 'destekleyici']].map(([word, meaning], i) => ({ id: 120 + i, question_id: 3, position: i, word, meaning, source: 'liste' }))
     ],
+    lines: [
+      { id: 900, question_id: 3, position: 0, speaker: 'Mia', quote: 'Would you like to come to my party on Saturday?', options: ['Cumartesi partime gelmek ister misin?', 'Cumartesi partiye gittin mi?', 'Cumartesi bana yardım eder misin?', 'Partiyi neden cumartesi yapıyoruz?'], answer: 0 },
+      { id: 901, question_id: 3, position: 1, speaker: 'Tom', quote: 'I have to visit my grandparents.', options: ['Büyükannemlere gittim.', 'Büyükannemleri ziyaret etmem gerekiyor.', 'Büyükannem partiye gelecek.', 'Büyükannemi aramalıyım.'], answer: 1 }
+    ],
     vocab_attempts: [
       ...[[100, false], [101, true], [102, false], [110, false], [111, true], [120, false]].map(([vocab_id, correct], i) => ({ id: 500 + i, user_id: ME, vocab_id, correct, created_at: new Date(Date.now() - 2 * 864e5).toISOString() })),
       ...[[120, false], [123, false], [123, false], [100, true], [110, false]].map(([vocab_id, correct], i) => ({ id: 600 + i, user_id: KID, vocab_id, correct, created_at: new Date(Date.now() - (i + 1) * 864e5).toISOString() }))
@@ -43,7 +47,9 @@ window.LGS_CONFIG = { supabaseUrl: 'preview', supabaseAnonKey: 'preview' };
     if (name === 'submit_answer') {
       const q = db.questions.find(x => x.id === args.q_id);
       db.attempts.push({ id: nextA++, user_id: ME, question_id: q.id, chosen: args.choice, created_at: new Date().toISOString() });
-      return ok({ answer: q.answer, correct: q.answer == null ? null : q.answer === args.choice, explanation: q.answer == null ? null : q.explanation });
+      const c = q.answer == null ? null : q.answer === args.choice;
+      if (c === false && args.reveal === false) return ok({ answer: null, correct: false, explanation: null, hint: q.hint || null });
+      return ok({ answer: q.answer, correct: c, explanation: q.answer == null ? null : q.explanation, hint: q.hint || null });
     }
   };
   const from = table => {

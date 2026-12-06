@@ -20,7 +20,7 @@ const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
 const S = { user: null, profile: null, questions: [], quiz: null, adminTab: 'ekle' };
 
 // status of a question for the current user
-const status = q => q.last_chosen == null ? 'new' : q.answer == null ? 'w' : q.last_chosen === q.answer ? 'o' : 'x';
+const status = q => q.last_chosen == null ? 'new' : q.answer == null ? (q.has_answer ? 'x' : 'w') : q.last_chosen === q.answer ? 'o' : 'x';
 
 async function loadQuestions() {
   const { data, error } = await sb.rpc('get_questions');
@@ -200,7 +200,7 @@ async function startQuiz(title, list) {
   const vocab = {};
   (v.data || []).sort((a, b) => a.position - b.position).forEach(w => (vocab[w.question_id] ||= []).push(w));
   const meanings = [...new Set([...(v.data || []), ...(pool.data || [])].map(w => w.meaning))];
-  S.quiz = { title, list: ids, i: 0, sel: null, res: {}, vocab, meanings, warm: {}, vres: {}, lines, talk: {} };
+  S.quiz = { title, list: ids, i: 0, sel: null, res: {}, vocab, meanings, warm: {}, vres: {}, lines, talk: {}, tried: {} };
   renderQuestion();
 }
 
@@ -256,19 +256,22 @@ function renderQuestion() {
     return `<span class="${cls} ${k === z.i ? 'cur' : ''}"></span>`;
   }).join('');
   const imgOnly = isImageOnly(q);
+  const tried = z.tried[q.id];
   const opts = q.options.map((o, k) => {
-    let cls = '';
-    if (r) { if (r.answer === k) cls = 'right'; else if (r.chosen === k && r.answer != null) cls = 'wrong'; else if (r.chosen === k) cls = 'sel'; }
+    let cls = '', off = !!r;
+    if (r) { if (r.answer === k) cls = 'right'; else if (r.chosen === k && (r.answer != null || r.pending)) cls = 'wrong'; else if (r.chosen === k) cls = 'sel'; else if (tried === k) cls = 'wrong'; }
+    else if (tried === k) { cls = 'wrong'; off = true; }
     else if (z.sel === k) cls = 'sel';
-    return `<button class="opt ${cls}" data-k="${k}" ${r ? 'disabled' : ''} aria-label="${L[k]}"><span class="bub">${L[k]}</span>${imgOnly ? '' : `<span>${esc(o)}</span>`}</button>`;
+    return `<button class="opt ${cls}" data-k="${k}" ${off ? 'disabled' : ''} aria-label="${L[k]}"><span class="bub">${L[k]}</span>${imgOnly ? '' : `<span>${esc(o)}</span>`}</button>`;
   }).join('');
   let verdict = '';
   if (r) {
     if (r.correct == null) verdict = `<div class="verdict wait"><b>İşaretlendi.</b><p>Cevap anahtarı eklenince doğru mu yanlış mı burada göreceksin.</p></div>`;
-    else verdict = `<div class="verdict ${r.correct ? 'ok' : 'bad'}"><b>${r.correct ? 'Doğru!' : `Yanlış. Doğru cevap ${L[r.answer]}.`}</b>${r.explanation ? `<p>${esc(r.explanation)}</p>` : ''}${!r.correct && z.vocab[q.id]?.length ? `<p class="small">Bu sorunun kelimelerine bir daha bak:</p><div class="chips">${z.vocab[q.id].map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : ''}</div>`;
+    else if (r.pending) verdict = `<div class="verdict bad"><b>Yanlış. Doğru cevabı şimdilik söylemiyorum, ipuçlarına bak ve tekrar dene.</b>${r.hint ? `<p>İpucu: ${esc(r.hint)}</p>` : ''}${z.vocab[q.id]?.length ? `<p class="small">Bu sorunun kelimeleri:</p><div class="chips">${z.vocab[q.id].map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : ''}</div>`;
+    else verdict = `<div class="verdict ${r.correct ? 'ok' : 'bad'}"><b>${r.correct ? (tried != null ? 'Doğru! İpuçlarıyla buldun.' : 'Doğru!') : `${tried != null ? 'Yine yanlış.' : 'Yanlış.'} Doğru cevap ${L[r.answer]}.`}</b>${r.explanation ? `<p>${esc(r.explanation)}</p>` : ''}${!r.correct && z.vocab[q.id]?.length ? `<p class="small">Bu sorunun kelimelerine bir daha bak:</p><div class="chips">${z.vocab[q.id].map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : ''}</div>`;
   }
   const last = z.i === z.list.length - 1;
-  const talkDue = r && r.correct === false && z.lines[q.id]?.length && !z.talk[q.id]?.done;
+  const talkDue = r && r.pending && z.lines[q.id]?.length && !z.talk[q.id]?.done;
   app.innerHTML = `
   <article class="sheet">
     <div class="sheet-head"><span>${esc(SUBJECTS[q.subject])} · ${esc(q.topic)}</span><span>${z.i + 1}/${z.list.length}</span></div>
@@ -279,6 +282,7 @@ function renderQuestion() {
     <div class="sheet-foot">
       <button class="btn ghost" id="quit">Ana sayfa</button>
       ${talkDue ? `<button class="btn" id="talk">Konuşmaları anlayalım (${z.lines[q.id].length})</button>`
+        : r?.pending ? `<button class="btn" id="retry">Tekrar dene</button>`
         : r ? `<button class="btn" id="next">${last ? 'Sonucu gör' : 'Sonraki soru'}</button>`
           : `<button class="btn" id="submit" ${z.sel == null ? 'disabled' : ''}>İşaretle</button>`}
     </div>
@@ -288,14 +292,18 @@ function renderQuestion() {
   const sub = document.getElementById('submit');
   if (sub) sub.onclick = async () => {
     sub.disabled = true;
-    const { data, error } = await sb.rpc('submit_answer', { q_id: q.id, choice: z.sel });
+    const reveal = z.tried[q.id] != null;
+    const { data, error } = await sb.rpc('submit_answer', { q_id: q.id, choice: z.sel, reveal });
     if (error) { sub.disabled = false; return toast('Kaydedilemedi: ' + error.message); }
-    z.res[q.id] = { chosen: z.sel, answer: data.answer, correct: data.correct, explanation: data.explanation };
-    q.last_chosen = z.sel; q.answer = data.answer; q.explanation = data.explanation;
+    const pending = data.correct === false && data.answer == null;
+    z.res[q.id] = { chosen: z.sel, answer: data.answer, correct: data.correct, explanation: data.explanation, hint: data.hint, pending };
+    q.last_chosen = z.sel; if (!pending) { q.answer = data.answer; q.explanation = data.explanation; }
     renderQuestion();
   };
   const nx = document.getElementById('next');
   if (nx) nx.onclick = () => { if (last) renderSummary(); else { z.i++; z.sel = null; renderQuestion(); } };
+  const rt = document.getElementById('retry');
+  if (rt) rt.onclick = () => { z.tried[q.id] = r.chosen; delete z.res[q.id]; z.sel = null; renderQuestion(); };
   const tk = document.getElementById('talk');
   if (tk) tk.onclick = () => renderTalk(q);
   window.scrollTo({ top: 0 });

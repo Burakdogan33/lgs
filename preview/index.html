@@ -147,6 +147,11 @@ td.err{color:var(--bad)}
 .days .on b{background:var(--ok);border-color:var(--ok)}
 .verdict .chips span{color:var(--ink)}
 h3{font:600 16px/1.3 "Barlow Semi Condensed",sans-serif;margin:16px 0 6px}
+.quote{margin:16px;padding:14px 16px;border-left:4px solid var(--form);background:var(--formsoft);border-radius:10px;font-size:18px;line-height:1.45}
+.talkq{margin:0 16px 10px;font-weight:600}
+.qpeek{margin:12px 16px 0}
+.qpeek summary{cursor:pointer;color:var(--muted);font-size:14px}
+.qpeek img{display:block;max-width:100%;margin-top:8px;border-radius:8px}
 
 .pvnote{background:#1c1a1d;color:#fff;text-align:center;font-size:14px;padding:6px 12px}</style>
 </head>
@@ -185,6 +190,10 @@ window.LGS_CONFIG = { supabaseUrl: 'preview', supabaseAnonKey: 'preview' };
       ...[['be crazy about', 'bir şeye bayılmak'], ['can\'t stand', 'dayanamamak, hiç sevmemek'], ['don\'t mind', 'sorun etmemek'], ['chores', 'ev işleri'], ['enjoy', 'keyif almak']].map(([word, meaning], i) => ({ id: 110 + i, question_id: 8, position: i, word, meaning, source: i === 3 ? 'ek' : 'liste' })),
       ...[['reliable', 'güvenilir'], ['honest', 'dürüst'], ['generous', 'cömert'], ['selfish', 'bencil'], ['supportive', 'destekleyici']].map(([word, meaning], i) => ({ id: 120 + i, question_id: 3, position: i, word, meaning, source: 'liste' }))
     ],
+    lines: [
+      { id: 900, question_id: 3, position: 0, speaker: 'Mia', quote: 'Would you like to come to my party on Saturday?', options: ['Cumartesi partime gelmek ister misin?', 'Cumartesi partiye gittin mi?', 'Cumartesi bana yardım eder misin?', 'Partiyi neden cumartesi yapıyoruz?'], answer: 0 },
+      { id: 901, question_id: 3, position: 1, speaker: 'Tom', quote: 'I have to visit my grandparents.', options: ['Büyükannemlere gittim.', 'Büyükannemleri ziyaret etmem gerekiyor.', 'Büyükannem partiye gelecek.', 'Büyükannemi aramalıyım.'], answer: 1 }
+    ],
     vocab_attempts: [
       ...[[100, false], [101, true], [102, false], [110, false], [111, true], [120, false]].map(([vocab_id, correct], i) => ({ id: 500 + i, user_id: ME, vocab_id, correct, created_at: new Date(Date.now() - 2 * 864e5).toISOString() })),
       ...[[120, false], [123, false], [123, false], [100, true], [110, false]].map(([vocab_id, correct], i) => ({ id: 600 + i, user_id: KID, vocab_id, correct, created_at: new Date(Date.now() - (i + 1) * 864e5).toISOString() }))
@@ -205,7 +214,9 @@ window.LGS_CONFIG = { supabaseUrl: 'preview', supabaseAnonKey: 'preview' };
     if (name === 'submit_answer') {
       const q = db.questions.find(x => x.id === args.q_id);
       db.attempts.push({ id: nextA++, user_id: ME, question_id: q.id, chosen: args.choice, created_at: new Date().toISOString() });
-      return ok({ answer: q.answer, correct: q.answer == null ? null : q.answer === args.choice, explanation: q.answer == null ? null : q.explanation });
+      const c = q.answer == null ? null : q.answer === args.choice;
+      if (c === false && args.reveal === false) return ok({ answer: null, correct: false, explanation: null, hint: q.hint || null });
+      return ok({ answer: q.answer, correct: c, explanation: q.answer == null ? null : q.explanation, hint: q.hint || null });
     }
   };
   const from = table => {
@@ -268,7 +279,7 @@ const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
 const S = { user: null, profile: null, questions: [], quiz: null, adminTab: 'ekle' };
 
 // status of a question for the current user
-const status = q => q.last_chosen == null ? 'new' : q.answer == null ? 'w' : q.last_chosen === q.answer ? 'o' : 'x';
+const status = q => q.last_chosen == null ? 'new' : q.answer == null ? (q.has_answer ? 'x' : 'w') : q.last_chosen === q.answer ? 'o' : 'x';
 
 async function loadQuestions() {
   const { data, error } = await sb.rpc('get_questions');
@@ -438,14 +449,17 @@ function renderHome() {
 async function startQuiz(title, list) {
   if (!list.length) return toast('Burada çözülecek soru yok.');
   const ids = list.map(q => q.id);
-  const [v, pool] = await Promise.all([
+  const [v, pool, ln] = await Promise.all([
     sb.from('vocab').select('id,question_id,position,word,meaning').in('question_id', ids),
-    sb.from('vocab').select('meaning').limit(400)
+    sb.from('vocab').select('meaning').limit(400),
+    sb.from('lines').select('id,question_id,position,speaker,quote,options,answer').in('question_id', ids)
   ]);
+  const lines = {};
+  (ln.data || []).sort((a, b) => a.position - b.position).forEach(l => (lines[l.question_id] ||= []).push(l));
   const vocab = {};
   (v.data || []).sort((a, b) => a.position - b.position).forEach(w => (vocab[w.question_id] ||= []).push(w));
   const meanings = [...new Set([...(v.data || []), ...(pool.data || [])].map(w => w.meaning))];
-  S.quiz = { title, list: ids, i: 0, sel: null, res: {}, vocab, meanings, warm: {}, vres: {} };
+  S.quiz = { title, list: ids, i: 0, sel: null, res: {}, vocab, meanings, warm: {}, vres: {}, lines, talk: {}, tried: {} };
   renderQuestion();
 }
 
@@ -501,18 +515,22 @@ function renderQuestion() {
     return `<span class="${cls} ${k === z.i ? 'cur' : ''}"></span>`;
   }).join('');
   const imgOnly = isImageOnly(q);
+  const tried = z.tried[q.id];
   const opts = q.options.map((o, k) => {
-    let cls = '';
-    if (r) { if (r.answer === k) cls = 'right'; else if (r.chosen === k && r.answer != null) cls = 'wrong'; else if (r.chosen === k) cls = 'sel'; }
+    let cls = '', off = !!r;
+    if (r) { if (r.answer === k) cls = 'right'; else if (r.chosen === k && (r.answer != null || r.pending)) cls = 'wrong'; else if (r.chosen === k) cls = 'sel'; else if (tried === k) cls = 'wrong'; }
+    else if (tried === k) { cls = 'wrong'; off = true; }
     else if (z.sel === k) cls = 'sel';
-    return `<button class="opt ${cls}" data-k="${k}" ${r ? 'disabled' : ''} aria-label="${L[k]}"><span class="bub">${L[k]}</span>${imgOnly ? '' : `<span>${esc(o)}</span>`}</button>`;
+    return `<button class="opt ${cls}" data-k="${k}" ${off ? 'disabled' : ''} aria-label="${L[k]}"><span class="bub">${L[k]}</span>${imgOnly ? '' : `<span>${esc(o)}</span>`}</button>`;
   }).join('');
   let verdict = '';
   if (r) {
     if (r.correct == null) verdict = `<div class="verdict wait"><b>İşaretlendi.</b><p>Cevap anahtarı eklenince doğru mu yanlış mı burada göreceksin.</p></div>`;
-    else verdict = `<div class="verdict ${r.correct ? 'ok' : 'bad'}"><b>${r.correct ? 'Doğru!' : `Yanlış. Doğru cevap ${L[r.answer]}.`}</b>${r.explanation ? `<p>${esc(r.explanation)}</p>` : ''}${!r.correct && z.vocab[q.id]?.length ? `<p class="small">Bu sorunun kelimelerine bir daha bak:</p><div class="chips">${z.vocab[q.id].map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : ''}</div>`;
+    else if (r.pending) verdict = `<div class="verdict bad"><b>Yanlış. Doğru cevabı şimdilik söylemiyorum, ipuçlarına bak ve tekrar dene.</b>${r.hint ? `<p>İpucu: ${esc(r.hint)}</p>` : ''}${z.vocab[q.id]?.length ? `<p class="small">Bu sorunun kelimeleri:</p><div class="chips">${z.vocab[q.id].map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : ''}</div>`;
+    else verdict = `<div class="verdict ${r.correct ? 'ok' : 'bad'}"><b>${r.correct ? (tried != null ? 'Doğru! İpuçlarıyla buldun.' : 'Doğru!') : `${tried != null ? 'Yine yanlış.' : 'Yanlış.'} Doğru cevap ${L[r.answer]}.`}</b>${r.explanation ? `<p>${esc(r.explanation)}</p>` : ''}${!r.correct && z.vocab[q.id]?.length ? `<p class="small">Bu sorunun kelimelerine bir daha bak:</p><div class="chips">${z.vocab[q.id].map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : ''}</div>`;
   }
   const last = z.i === z.list.length - 1;
+  const talkDue = r && r.pending && z.lines[q.id]?.length && !z.talk[q.id]?.done;
   app.innerHTML = `
   <article class="sheet">
     <div class="sheet-head"><span>${esc(SUBJECTS[q.subject])} · ${esc(q.topic)}</span><span>${z.i + 1}/${z.list.length}</span></div>
@@ -522,7 +540,9 @@ function renderQuestion() {
     ${verdict}
     <div class="sheet-foot">
       <button class="btn ghost" id="quit">Ana sayfa</button>
-      ${r ? `<button class="btn" id="next">${last ? 'Sonucu gör' : 'Sonraki soru'}</button>`
+      ${talkDue ? `<button class="btn" id="talk">Konuşmaları anlayalım (${z.lines[q.id].length})</button>`
+        : r?.pending ? `<button class="btn" id="retry">Tekrar dene</button>`
+        : r ? `<button class="btn" id="next">${last ? 'Sonucu gör' : 'Sonraki soru'}</button>`
           : `<button class="btn" id="submit" ${z.sel == null ? 'disabled' : ''}>İşaretle</button>`}
     </div>
   </article>`;
@@ -531,14 +551,48 @@ function renderQuestion() {
   const sub = document.getElementById('submit');
   if (sub) sub.onclick = async () => {
     sub.disabled = true;
-    const { data, error } = await sb.rpc('submit_answer', { q_id: q.id, choice: z.sel });
+    const reveal = z.tried[q.id] != null;
+    const { data, error } = await sb.rpc('submit_answer', { q_id: q.id, choice: z.sel, reveal });
     if (error) { sub.disabled = false; return toast('Kaydedilemedi: ' + error.message); }
-    z.res[q.id] = { chosen: z.sel, answer: data.answer, correct: data.correct, explanation: data.explanation };
-    q.last_chosen = z.sel; q.answer = data.answer; q.explanation = data.explanation;
+    const pending = data.correct === false && data.answer == null;
+    z.res[q.id] = { chosen: z.sel, answer: data.answer, correct: data.correct, explanation: data.explanation, hint: data.hint, pending };
+    q.last_chosen = z.sel; if (!pending) { q.answer = data.answer; q.explanation = data.explanation; }
     renderQuestion();
   };
   const nx = document.getElementById('next');
   if (nx) nx.onclick = () => { if (last) renderSummary(); else { z.i++; z.sel = null; renderQuestion(); } };
+  const rt = document.getElementById('retry');
+  if (rt) rt.onclick = () => { z.tried[q.id] = r.chosen; delete z.res[q.id]; z.sel = null; renderQuestion(); };
+  const tk = document.getElementById('talk');
+  if (tk) tk.onclick = () => renderTalk(q);
+  window.scrollTo({ top: 0 });
+}
+
+// After a wrong answer: "Linda ne diyor?" for each speaker in the question
+function renderTalk(q) {
+  const z = S.quiz, ls = z.lines[q.id], st = z.talk[q.id] ||= { i: 0, picked: null, res: [] };
+  const l = ls[st.i], done = st.picked != null, lastLine = st.i === ls.length - 1;
+  app.innerHTML = `
+  <article class="sheet warm">
+    <div class="sheet-head"><span>Konuşmaları anlayalım · soru ${z.i + 1}</span><span>${st.i + 1}/${ls.length}</span></div>
+    <div class="track" aria-hidden="true">${ls.map((x, k) => `<span class="${st.res[k] == null ? '' : st.res[k] ? 'o' : 'x'} ${k === st.i ? 'cur' : ''}"></span>`).join('')}</div>
+    ${q.image_url ? `<details class="qpeek"><summary>Soruyu göster</summary><img src="${esc(q.image_url)}" alt="Soru"></details>` : ''}
+    <blockquote class="quote"><b>${esc(l.speaker)}:</b> “${esc(l.quote)}”</blockquote>
+    <p class="talkq">${esc(l.speaker)} ne diyor?</p>
+    <div class="opts">${l.options.map((m, k) => {
+      let cls = '';
+      if (done) { if (k === l.answer) cls = 'right'; else if (k === st.picked) cls = 'wrong'; }
+      return `<button class="opt ${cls}" data-k="${k}" ${done ? 'disabled' : ''}><span class="bub">${L[k]}</span><span>${esc(m)}</span></button>`;
+    }).join('')}</div>
+    <div class="sheet-foot">
+      <button class="btn ghost" id="quit">Ana sayfa</button>
+      ${done ? `<button class="btn" id="tnext">${lastLine ? 'Soruya dön' : 'Sonraki konuşma'}</button>` : ''}
+    </div>
+  </article>`;
+  app.querySelectorAll('.opt:not(:disabled)').forEach(b => b.onclick = () => { st.picked = +b.dataset.k; st.res[st.i] = st.picked === l.answer; renderTalk(q); });
+  document.getElementById('quit').onclick = () => renderHome();
+  const nx = document.getElementById('tnext');
+  if (nx) nx.onclick = () => { if (lastLine) { st.done = true; renderQuestion(); } else { st.i++; st.picked = null; renderTalk(q); } };
   window.scrollTo({ top: 0 });
 }
 

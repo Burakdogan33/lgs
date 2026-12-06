@@ -100,25 +100,34 @@ returns table (
 $$;
 
 -- Cevap gönder: kaydeder, cevap anahtarı varsa sonucu ve açıklamayı döner.
-create or replace function public.submit_answer(q_id bigint, choice smallint)
+alter table public.questions add column if not exists hint text;  -- yanlışta gösterilen ipucu (cevabı söylemez)
+
+-- reveal = false: yanlışsa doğru cevabı söylemez, sadece ipucu döner (ilk deneme).
+drop function if exists public.submit_answer(bigint, smallint);
+create or replace function public.submit_answer(q_id bigint, choice smallint, reveal boolean default true)
 returns json language plpgsql security definer set search_path = public as $$
-declare q record;
+declare q record; ok boolean;
 begin
   if auth.uid() is null then raise exception 'Giriş gerekli'; end if;
-  select answer, explanation into q from public.questions where id = q_id;
+  select answer, explanation, hint into q from public.questions where id = q_id;
   if not found then raise exception 'Soru bulunamadı'; end if;
   insert into public.attempts (user_id, question_id, chosen) values (auth.uid(), q_id, choice);
+  ok := case when q.answer is null then null else q.answer = choice end;
+  if ok = false and not reveal then
+    return json_build_object('answer', null, 'correct', false, 'hint', q.hint, 'explanation', null);
+  end if;
   return json_build_object(
     'answer', q.answer,
-    'correct', case when q.answer is null then null else q.answer = choice end,
+    'correct', ok,
+    'hint', q.hint,
     'explanation', case when q.answer is null then null else q.explanation end
   );
 end $$;
 
 revoke all on function public.get_questions() from public, anon;
-revoke all on function public.submit_answer(bigint, smallint) from public, anon;
+revoke all on function public.submit_answer(bigint, smallint, boolean) from public, anon;
 grant execute on function public.get_questions() to authenticated;
-grant execute on function public.submit_answer(bigint, smallint) to authenticated;
+grant execute on function public.submit_answer(bigint, smallint, boolean) to authenticated;
 grant execute on function public.is_admin() to authenticated;
 
 -- Kelime ısınması: her sorudan önce sorulan kelimeler -------------------
