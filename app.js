@@ -276,16 +276,18 @@ function sayOnline(text) {
   a.play().catch(() => toast('Ses çalınamadı. Cihazın sesini ve sessiz modu kontrol et.'));
 }
 function say(text) {
+  // must run synchronously inside the tap: phones block speech/audio started later
   const ss = window.speechSynthesis;
-  if (!ss || !EN_VOICE) { if (ss) pickVoice(); if (!EN_VOICE) return sayOnline(text); }
+  if (ss && !EN_VOICE) pickVoice();
+  if (!ss || !EN_VOICE) return sayOnline(text);
   let started = false;
   const u = new SpeechSynthesisUtterance(text);
   u.voice = EN_VOICE; u.lang = EN_VOICE.lang; u.rate = 0.9;
   u.onstart = () => { started = true; };
-  u.onerror = () => { if (!started) { started = true; sayOnline(text); } };
+  u.onerror = e => { if (!started && e.error !== 'interrupted' && e.error !== 'canceled') { started = true; toast('Ses çalınamadı. Cihazın sesini ve sessiz modu kontrol et.'); } };
   if (ss.speaking || ss.pending) ss.cancel();
-  setTimeout(() => { ss.resume(); ss.speak(u); }, 60);
-  setTimeout(() => { if (!started) { started = true; ss.cancel(); sayOnline(text); } }, 2500);
+  ss.resume();
+  ss.speak(u);
 }
 const head1 = m => String(m).toLocaleLowerCase('tr').split(/[\s,(/]+/)[0];
 function metroChoices(w, dir, pool) {
