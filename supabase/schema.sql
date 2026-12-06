@@ -227,3 +227,28 @@ create policy patterns_read on public.patterns for select to authenticated using
 drop policy if exists patterns_admin on public.patterns;
 create policy patterns_admin on public.patterns for all to authenticated using (public.is_admin()) with check (public.is_admin());
 grant select, insert, update, delete on public.patterns to authenticated;
+-- Metro Sabah / Metro Akşam: daily LGS word sessions (day 1 = METRO_START in app.js)
+create table if not exists public.metro_words (
+  id bigint generated always as identity primary key,
+  day int not null, slot text not null check (slot in ('sabah','aksam')), position int not null default 0,
+  unit text, word text not null, meaning text not null, example_en text, example_tr text
+);
+create table if not exists public.metro_attempts (
+  id bigserial primary key,
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  word_id bigint not null references public.metro_words(id) on delete cascade,
+  correct boolean not null,
+  created_at timestamptz not null default now()
+);
+alter table public.metro_words enable row level security;
+alter table public.metro_attempts enable row level security;
+drop policy if exists metro_words_read on public.metro_words;
+create policy metro_words_read on public.metro_words for select to authenticated using (true);
+drop policy if exists metro_words_admin on public.metro_words;
+create policy metro_words_admin on public.metro_words for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists metro_att_read on public.metro_attempts;
+create policy metro_att_read on public.metro_attempts for select using (user_id = auth.uid() or public.is_admin());
+drop policy if exists metro_att_insert on public.metro_attempts;
+create policy metro_att_insert on public.metro_attempts for insert with check (user_id = auth.uid());
+grant select, insert, update, delete on public.metro_words, public.metro_attempts to authenticated;
+grant usage, select on sequence public.metro_attempts_id_seq to authenticated;

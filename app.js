@@ -26,7 +26,7 @@ async function loadQuestions() {
   const { data, error } = await sb.rpc('get_questions');
   if (error) { toast('Sorular yüklenemedi: ' + error.message); S.questions = []; return; }
   S.questions = data || [];
-  await Promise.all([loadVocabStats(), loadGoal(), loadPatterns()]);
+  await Promise.all([loadVocabStats(), loadGoal(), loadPatterns(), loadMetro()]);
 }
 async function loadPatterns() {
   const { data } = await sb.from('patterns').select('*').order('position');
@@ -205,6 +205,7 @@ function renderHome() {
         : `<p class="muted">${tracked ? 'Bugün tekrar edilecek kelime yok.' : 'Isınmada bilemediğin kelimeler burada birikecek.'}</p>`}
       </section>
     </div>
+    ${metroCard()}
     ${patternCard()}
     <div class="grid2">${panels}</div>
     <div class="legend"><span><b style="background:var(--ok)"></b>Doğru</span><span><b style="background:var(--bad)"></b>Yanlış</span><span><b style="background:var(--wait)"></b>Cevap anahtarı bekleniyor</span></div>
@@ -213,6 +214,8 @@ function renderHome() {
   document.getElementById('startDay').onclick = () => startQuiz(fmtDay(lastDay), dayLeft ? dayQs.filter(q => status(q) === 'new') : dayQs);
   const sw = document.getElementById('startWrong'); if (sw) sw.onclick = () => startQuiz('Yanlış defteri', wrong);
   const sv = document.getElementById('startWords'); if (sv) sv.onclick = () => startReview(due.slice(0, 15));
+  app.querySelectorAll('[data-metro]').forEach(b => b.onclick = () => { const [d, sl] = b.dataset.metro.split('|'); startMetro(+d, sl); });
+  const mr = document.getElementById('metroRev'); if (mr) mr.onclick = () => startMetro(0, 'tekrar');
   app.querySelectorAll('[data-unit]').forEach(b => b.onclick = () => startPatterns(b.dataset.unit, renderHome));
   app.querySelectorAll('[data-wrong]').forEach(r => r.onclick = () => {
     const [s, t] = r.dataset.wrong.split('|');
@@ -223,6 +226,121 @@ function renderHome() {
     const fresh = tq.filter(q => status(q) === 'new');
     startQuiz(`${SUBJECTS[r.dataset.subj]} · ${r.dataset.topic}`, fresh.length ? fresh : tq);
   });
+}
+
+/* ---------- Metro Sabah / Metro Akşam (daily LGS words) ---------- */
+const METRO_START = '2026-12-07', METRO_N = 12;
+const SLOTS = { sabah: 'Metro Sabah', aksam: 'Metro Akşam' };
+const metroDay = () => Math.floor((new Date(dayKey(new Date()) + 'T00:00') - new Date(METRO_START + 'T00:00')) / DAY) + 1;
+async function loadMetro() {
+  const today = metroDay();
+  const [w, a] = await Promise.all([
+    sb.from('metro_words').select('*').lte('day', Math.max(today, 0)).order('day').order('position').limit(5000),
+    S.user ? sb.from('metro_attempts').select('word_id,correct,created_at').eq('user_id', S.user.id).order('created_at').limit(20000) : { data: [] }
+  ]);
+  S.metro = w.data || [];
+  S.mlast = {}; S.mseen = new Set();
+  (a.data || []).forEach(x => { S.mlast[x.word_id] = x.correct; S.mseen.add(x.word_id); });
+}
+const metroSession = (d, sl) => (S.metro || []).filter(w => w.day === d && w.slot === sl);
+const metroMissed = () => (S.metro || []).filter(w => S.mlast?.[w.id] === false);
+function metroCard() {
+  const today = metroDay();
+  if (!(S.metro || []).length || today < 1) return '';
+  const row = (d, sl) => {
+    const ws = metroSession(d, sl); if (!ws.length) return '';
+    const seen = ws.filter(w => S.mseen.has(w.id)).length, done = seen === ws.length;
+    return `<button class="row" data-metro="${d}|${sl}"><div class="rtop"><span class="rname">${SLOTS[sl]}${d === today ? '' : ` · ${fmtDay(dayKey(new Date(METRO_START + 'T12:00').getTime() + (d - 1) * DAY))}`}</span>
+      <span class="n ${done ? '' : 'x'}">${done ? 'tamamlandı' : `${ws.length} yeni kelime`}</span></div>
+      <span class="small muted">${esc(ws[0].unit || '')}</span></button>`;
+  };
+  const late = [];
+  for (let d = Math.max(1, today - 6); d < today; d++) ['sabah', 'aksam'].forEach(sl => { const ws = metroSession(d, sl); if (ws.length && ws.some(w => !S.mseen.has(w.id))) late.push([d, sl]); });
+  const miss = metroMissed().length, todayRows = row(today, 'sabah') + row(today, 'aksam');
+  return `<section class="card subj"><h2>Metro kelimeleri<span>Gün ${today}</span></h2>
+    <p class="small muted">Her gün sabah ${METRO_N}, akşam ${METRO_N} yeni LGS kelimesi. Önce kartlara bak (🔊 ile dinle), sonra iki kısa test. Yaklaşık 20–30 dakika.</p>
+    ${todayRows || '<p class="muted">Bugünün kelimeleri henüz eklenmedi.</p>'}
+    ${late.length ? `<p class="small muted" style="margin:10px 0 0">Kaçırdıkların:</p>${late.map(([d, sl]) => row(d, sl)).join('')}` : ''}
+    ${miss ? `<div class="btns"><button class="btn ghost" id="metroRev">Bilemediğim metro kelimeleri (${miss})</button></div>` : ''}
+  </section>`;
+}
+function say(text) {
+  try { const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = 0.9; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) { toast('Bu cihazda sesli okuma yok.'); }
+}
+const head1 = m => String(m).toLocaleLowerCase('tr').split(/[\s,(/]+/)[0];
+function metroChoices(w, dir, pool) {
+  const key = dir === 'en' ? 'meaning' : 'word', right = w[key];
+  const others = shuffle(pool.filter(x => x.id !== w.id && x[key] !== right && head1(x[key]) !== head1(right) && x.word !== w.word));
+  const uniq = []; for (const x of others) { if (!uniq.includes(x[key])) uniq.push(x[key]); if (uniq.length === 3) break; }
+  return shuffle([right, ...uniq]);
+}
+function startMetro(d, sl) {
+  const fresh = sl === 'tekrar' ? [] : metroSession(d, sl);
+  const review = shuffle(metroMissed().filter(w => !fresh.includes(w))).slice(0, sl === 'tekrar' ? 20 : 8);
+  const steps = [
+    ...fresh.map(w => ({ kind: 'learn', w })),
+    ...shuffle(fresh).map(w => ({ kind: 'quiz', dir: 'en', w, phase: 'Anlamı hangisi?' })),
+    ...shuffle(fresh).map(w => ({ kind: 'quiz', dir: 'tr', w, phase: 'İngilizcesi hangisi?' })),
+    ...review.map(w => ({ kind: 'quiz', dir: 'en', w, phase: 'Tekrar: anlamı hangisi?', rev: true }))
+  ];
+  if (!steps.length) return toast('Burada kelime yok.');
+  S.quiz = null;
+  S.mq = { title: sl === 'tekrar' ? 'Metro tekrarı' : SLOTS[sl], steps, i: 0, pick: null, choices: null, res: {}, pool: S.metro };
+  renderMetro();
+}
+function renderMetro() {
+  const z = S.mq, st = z.steps[z.i], n = z.steps.length, last = z.i === n - 1;
+  const quizSteps = z.steps.filter(x => x.kind === 'quiz');
+  const bar = `<div class="sheet-head"><span>${esc(z.title)}</span><span>${z.i + 1}/${n}</span></div>
+    <div class="bar" style="margin:0"><i class="o" style="width:${(z.i / n) * 100}%"></i></div>`;
+  if (!st) return renderMetroEnd();
+  const w = st.w;
+  if (st.kind === 'learn') {
+    app.innerHTML = `<article class="sheet warm">${bar}
+      <div class="kbody"><p class="small muted" style="margin:14px 0 0">Yeni kelime · ${esc(w.unit || '')}</p>
+      <h2 class="kalip">${esc(w.word)} <button class="btn ghost sm" id="say" aria-label="Dinle">🔊</button></h2>
+      <p class="kmean">${esc(w.meaning)}</p>
+      <blockquote class="quote">${esc(w.example_en || '')} <button class="btn ghost sm" id="sayEx" aria-label="Cümleyi dinle">🔊</button><br><span class="muted">${esc(w.example_tr || '')}</span></blockquote></div>
+      <div class="sheet-foot"><button class="btn ghost" id="quit">Ana sayfa</button><button class="btn" id="mnext">${z.steps[z.i + 1]?.kind === 'learn' ? 'Sonraki kelime' : 'Teste geç'}</button></div>
+    </article>`;
+    document.getElementById('say').onclick = () => say(w.word);
+    document.getElementById('sayEx').onclick = () => say(w.example_en || w.word);
+  } else {
+    z.choices ||= metroChoices(w, st.dir, z.pool);
+    const right = st.dir === 'en' ? w.meaning : w.word, done = z.pick != null, ok = done && z.choices[z.pick] === right;
+    app.innerHTML = `<article class="sheet warm">${bar}
+      <div class="word">${esc(st.dir === 'en' ? w.word : w.meaning)}</div>
+      <p class="muted small" style="text-align:center;margin:0 16px 10px">${esc(st.phase)}</p>
+      <div class="opts">${z.choices.map((m, k) => {
+        const cls = !done ? '' : m === right ? 'right' : k === z.pick ? 'wrong' : '';
+        return `<button class="opt ${cls}" data-k="${k}" ${done ? 'disabled' : ''}><span class="bub">${L[k]}</span><span>${esc(m)}</span></button>`;
+      }).join('')}</div>
+      ${done ? `<div class="verdict ${ok ? 'ok' : 'bad'}"><b>${ok ? 'Doğru!' : 'Olmadı.'}</b><p><b>${esc(w.word)}</b>: ${esc(w.meaning)}<br><span class="muted">${esc(w.example_en || '')}</span></p></div>` : ''}
+      <div class="sheet-foot"><button class="btn ghost" id="quit">Ana sayfa</button>${done ? `<button class="btn" id="mnext">${last ? 'Bitir' : 'Sonraki'}</button>` : ''}</div>
+    </article>`;
+    app.querySelectorAll('.opt:not(:disabled)').forEach(b => b.onclick = () => {
+      z.pick = +b.dataset.k; const good = z.choices[z.pick] === right;
+      z.res[z.i] = good; S.mlast[w.id] = good; S.mseen.add(w.id);
+      if (st.dir === 'en' && good) say(w.word);
+      sb.from('metro_attempts').insert({ word_id: w.id, correct: good }).then(({ error }) => error && console.warn(error));
+      renderMetro();
+    });
+  }
+  document.getElementById('quit').onclick = () => { S.mq = null; renderHome(); };
+  const nx = document.getElementById('mnext'); if (nx) nx.onclick = () => { z.i++; z.pick = null; z.choices = null; renderMetro(); };
+  window.scrollTo({ top: 0 });
+}
+function renderMetroEnd() {
+  const z = S.mq, qi = z.steps.map((s, k) => k).filter(k => z.steps[k].kind === 'quiz');
+  const good = qi.filter(k => z.res[k]).length;
+  const miss = [...new Set(qi.filter(k => z.res[k] === false).map(k => z.steps[k].w))];
+  app.innerHTML = `<article class="sheet warm">
+    <div class="sheet-head"><span>${esc(z.title)} bitti</span><span>${good}/${qi.length}</span></div>
+    <div class="kbody"><h2 style="margin:16px 0 8px">${good === qi.length ? 'Hepsini bildin!' : `${good} / ${qi.length} doğru`}</h2>
+    ${miss.length ? `<p class="small muted">Bunlar "Bilemediğim metro kelimeleri"ne eklendi, doğru bilince çıkar:</p><ul class="klist">${miss.map(w => `<li><b>${esc(w.word)}</b> ${esc(w.meaning)}</li>`).join('')}</ul>` : ''}</div>
+    <div class="sheet-foot"><span></span><button class="btn" id="mdone">Ana sayfa</button></div>
+  </article>`;
+  document.getElementById('mdone').onclick = () => { S.mq = null; renderHome(); };
 }
 
 /* ---------- phrase cards (kalıp kartları) ---------- */

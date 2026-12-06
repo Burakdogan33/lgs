@@ -2,6 +2,7 @@
 window.LGS_CONFIG = { supabaseUrl: 'preview', supabaseAnonKey: 'preview' };
 (() => {
   const ME = 'u-admin', KID = 'u-kid';
+  const MD = Math.floor((new Date(new Date().toLocaleDateString('sv') + 'T00:00') - new Date('2026-12-07T00:00')) / 864e5) + 1;
   const day = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   let qid = 0;
   const Q = (dd, subject, topic, prompt, options, answer, explanation) => ({ id: ++qid, day: day(dd), subject, topic, prompt, options, answer, explanation, image_url: null });
@@ -23,6 +24,57 @@ window.LGS_CONFIG = { supabaseUrl: 'preview', supabaseAnonKey: 'preview' };
       ...[['be crazy about', 'bir şeye bayılmak'], ['can\'t stand', 'dayanamamak, hiç sevmemek'], ['don\'t mind', 'sorun etmemek'], ['chores', 'ev işleri'], ['enjoy', 'keyif almak']].map(([word, meaning], i) => ({ id: 110 + i, question_id: 8, position: i, word, meaning, source: i === 3 ? 'ek' : 'liste' })),
       ...[['reliable', 'güvenilir'], ['honest', 'dürüst'], ['generous', 'cömert'], ['selfish', 'bencil'], ['supportive', 'destekleyici']].map(([word, meaning], i) => ({ id: 120 + i, question_id: 3, position: i, word, meaning, source: 'liste' }))
     ],
+    metro_words: [
+      { day: MD - 1, "id": 3000, "slot": "sabah", "position": 0, "unit": "Friendship", "word": "invite", "meaning": "davet etmek", "example_en": "I want to invite you to my party.", "example_tr": "Seni partime davet etmek istiyorum."},
+      { day: MD - 1, "id": 3001, "slot": "sabah", "position": 1, "unit": "Friendship", "word": "invitation", "meaning": "davet, davetiye", "example_en": "Thanks for the invitation.", "example_tr": "Davet için teşekkürler."},
+      { day: MD - 1, "id": 3002, "slot": "sabah", "position": 2, "unit": "Friendship", "word": "accept", "meaning": "kabul etmek", "example_en": "She accepted my invitation.", "example_tr": "Davetimi kabul etti."},
+      { day: MD - 1, "id": 3003, "slot": "sabah", "position": 3, "unit": "Friendship", "word": "refuse", "meaning": "reddetmek", "example_en": "He refused to come with us.", "example_tr": "Bizimle gelmeyi reddetti."},
+      { day: MD - 1, "id": 3004, "slot": "sabah", "position": 4, "unit": "Friendship", "word": "apologize", "meaning": "özür dilemek", "example_en": "I apologize for being late.", "example_tr": "Geç kaldığım için özür dilerim."},
+      { day: MD - 1, "id": 3005, "slot": "sabah", "position": 5, "unit": "Friendship", "word": "excuse", "meaning": "bahane, mazeret", "example_en": "That is not a good excuse.", "example_tr": "Bu iyi bir bahane değil."},
+      { day: MD - 1, "id": 3006, "slot": "sabah", "position": 6, "unit": "Friendship", "word": "join", "meaning": "katılmak", "example_en": "Can I join you?", "example_tr": "Size katılabilir miyim?"},
+      { day: MD - 1, "id": 3007, "slot": "sabah", "position": 7, "unit": "Friendship", "word": "attend", "meaning": "katılmak (etkinliğe)", "example_en": "I can't attend the meeting.", "example_tr": "Toplantıya katılamam."},
+      { day: MD - 1, "id": 3008, "slot": "sabah", "position": 8, "unit": "Friendship", "word": "celebrate", "meaning": "kutlamak", "example_en": "We celebrate my birthday at home.", "example_tr": "Doğum günümü evde kutluyoruz."},
+      { day: MD - 1, "id": 3009, "slot": "sabah", "position": 9, "unit": "Friendship", "word": "guest", "meaning": "misafir", "example_en": "We have guests tonight.", "example_tr": "Bu akşam misafirlerimiz var."},
+      { day: MD - 1, "id": 3010, "slot": "sabah", "position": 10, "unit": "Friendship", "word": "organize", "meaning": "düzenlemek", "example_en": "We are organizing a picnic.", "example_tr": "Bir piknik düzenliyoruz."},
+      { day: MD - 1, "id": 3011, "slot": "sabah", "position": 11, "unit": "Friendship", "word": "busy", "meaning": "meşgul", "example_en": "I'm busy this weekend.", "example_tr": "Bu hafta sonu meşgulüm."},
+      { day: MD - 1, "id": 3012, "slot": "aksam", "position": 0, "unit": "Friendship", "word": "reliable", "meaning": "güvenilir", "example_en": "A good friend is reliable.", "example_tr": "İyi bir arkadaş güvenilirdir."},
+      { day: MD - 1, "id": 3013, "slot": "aksam", "position": 1, "unit": "Friendship", "word": "honest", "meaning": "dürüst", "example_en": "My best friend is always honest.", "example_tr": "En yakın arkadaşım her zaman dürüsttür."},
+      { day: MD - 1, "id": 3014, "slot": "aksam", "position": 2, "unit": "Friendship", "word": "supportive", "meaning": "destekleyici", "example_en": "My sister is very supportive.", "example_tr": "Kız kardeşim çok destekleyicidir."},
+      { day: MD - 1, "id": 3015, "slot": "aksam", "position": 3, "unit": "Friendship", "word": "generous", "meaning": "cömert", "example_en": "He is generous; he shares everything.", "example_tr": "O cömerttir, her şeyi paylaşır."},
+      { day: MD - 1, "id": 3016, "slot": "aksam", "position": 4, "unit": "Friendship", "word": "selfish", "meaning": "bencil", "example_en": "Selfish people don't share.", "example_tr": "Bencil insanlar paylaşmaz."},
+      { day: MD - 1, "id": 3017, "slot": "aksam", "position": 5, "unit": "Friendship", "word": "trust", "meaning": "güvenmek", "example_en": "I trust my best friend.", "example_tr": "En yakın arkadaşıma güvenirim."},
+      { day: MD - 1, "id": 3018, "slot": "aksam", "position": 6, "unit": "Friendship", "word": "secret", "meaning": "sır", "example_en": "Can you keep a secret?", "example_tr": "Sır tutabilir misin?"},
+      { day: MD - 1, "id": 3019, "slot": "aksam", "position": 7, "unit": "Friendship", "word": "rely on", "meaning": "güvenmek, bel bağlamak", "example_en": "You can rely on me.", "example_tr": "Bana güvenebilirsin."},
+      { day: MD - 1, "id": 3020, "slot": "aksam", "position": 8, "unit": "Friendship", "word": "get on well with", "meaning": "iyi anlaşmak", "example_en": "I get on well with my cousin.", "example_tr": "Kuzenimle iyi anlaşırım."},
+      { day: MD - 1, "id": 3021, "slot": "aksam", "position": 9, "unit": "Friendship", "word": "share", "meaning": "paylaşmak", "example_en": "We share the same hobbies.", "example_tr": "Aynı hobileri paylaşıyoruz."},
+      { day: MD - 1, "id": 3022, "slot": "aksam", "position": 10, "unit": "Friendship", "word": "in common", "meaning": "ortak", "example_en": "We have a lot in common.", "example_tr": "Birçok ortak yönümüz var."},
+      { day: MD - 1, "id": 3023, "slot": "aksam", "position": 11, "unit": "Friendship", "word": "break a promise", "meaning": "sözünü tutmamak", "example_en": "A true friend never breaks a promise.", "example_tr": "Gerçek bir arkadaş asla sözünü bozmaz."},
+      { day: MD, "id": 3024, "slot": "sabah", "position": 0, "unit": "Teen Life", "word": "teenager", "meaning": "genç (13-19 yaş)", "example_en": "Teenagers love social media.", "example_tr": "Gençler sosyal medyayı sever."},
+      { day: MD, "id": 3025, "slot": "sabah", "position": 1, "unit": "Teen Life", "word": "hang out", "meaning": "takılmak, vakit geçirmek", "example_en": "I hang out with my friends at the mall.", "example_tr": "Arkadaşlarımla AVM'de takılırım."},
+      { day: MD, "id": 3026, "slot": "sabah", "position": 2, "unit": "Teen Life", "word": "free time", "meaning": "boş zaman", "example_en": "What do you do in your free time?", "example_tr": "Boş zamanında ne yaparsın?"},
+      { day: MD, "id": 3027, "slot": "sabah", "position": 3, "unit": "Teen Life", "word": "hobby", "meaning": "hobi", "example_en": "My hobby is drawing.", "example_tr": "Hobim resim çizmek."},
+      { day: MD, "id": 3028, "slot": "sabah", "position": 4, "unit": "Teen Life", "word": "prefer", "meaning": "tercih etmek", "example_en": "I prefer tea to coffee.", "example_tr": "Çayı kahveye tercih ederim."},
+      { day: MD, "id": 3029, "slot": "sabah", "position": 5, "unit": "Teen Life", "word": "be fond of", "meaning": "düşkün olmak, sevmek", "example_en": "She is fond of reading.", "example_tr": "Okumaya düşkündür."},
+      { day: MD, "id": 3030, "slot": "sabah", "position": 6, "unit": "Teen Life", "word": "be keen on", "meaning": "meraklı olmak", "example_en": "He is keen on football.", "example_tr": "Futbola meraklıdır."},
+      { day: MD, "id": 3031, "slot": "sabah", "position": 7, "unit": "Teen Life", "word": "be crazy about", "meaning": "bayılmak", "example_en": "I'm crazy about pop music.", "example_tr": "Pop müziğe bayılırım."},
+      { day: MD, "id": 3032, "slot": "sabah", "position": 8, "unit": "Teen Life", "word": "can't stand", "meaning": "dayanamamak, hiç sevmemek", "example_en": "I can't stand horror films.", "example_tr": "Korku filmlerine dayanamam."},
+      { day: MD, "id": 3033, "slot": "sabah", "position": 9, "unit": "Teen Life", "word": "hate", "meaning": "nefret etmek", "example_en": "I hate waking up early.", "example_tr": "Erken kalkmaktan nefret ederim."},
+      { day: MD, "id": 3034, "slot": "sabah", "position": 10, "unit": "Teen Life", "word": "don't mind", "meaning": "sorun etmemek", "example_en": "I don't mind doing the dishes.", "example_tr": "Bulaşık yıkamayı sorun etmem."},
+      { day: MD, "id": 3035, "slot": "sabah", "position": 11, "unit": "Teen Life", "word": "enjoy", "meaning": "keyif almak", "example_en": "We enjoy playing chess.", "example_tr": "Satranç oynamaktan keyif alırız."},
+      { day: MD, "id": 3036, "slot": "aksam", "position": 0, "unit": "Teen Life", "word": "boring", "meaning": "sıkıcı", "example_en": "This film is boring.", "example_tr": "Bu film sıkıcı."},
+      { day: MD, "id": 3037, "slot": "aksam", "position": 1, "unit": "Teen Life", "word": "exciting", "meaning": "heyecan verici", "example_en": "Rafting is very exciting.", "example_tr": "Rafting çok heyecan verici."},
+      { day: MD, "id": 3038, "slot": "aksam", "position": 2, "unit": "Teen Life", "word": "relaxing", "meaning": "rahatlatıcı", "example_en": "Listening to music is relaxing.", "example_tr": "Müzik dinlemek rahatlatıcıdır."},
+      { day: MD, "id": 3039, "slot": "aksam", "position": 3, "unit": "Teen Life", "word": "never", "meaning": "asla, hiç", "example_en": "I never eat fast food.", "example_tr": "Asla fast food yemem."},
+      { day: MD, "id": 3040, "slot": "aksam", "position": 4, "unit": "Teen Life", "word": "rarely", "meaning": "nadiren", "example_en": "She rarely watches TV.", "example_tr": "Nadiren televizyon izler."},
+      { day: MD, "id": 3041, "slot": "aksam", "position": 5, "unit": "Teen Life", "word": "sometimes", "meaning": "bazen", "example_en": "I sometimes go to the cinema.", "example_tr": "Bazen sinemaya giderim."},
+      { day: MD, "id": 3042, "slot": "aksam", "position": 6, "unit": "Teen Life", "word": "usually", "meaning": "genellikle", "example_en": "We usually have breakfast at 8.", "example_tr": "Genellikle saat 8'de kahvaltı yaparız."},
+      { day: MD, "id": 3043, "slot": "aksam", "position": 7, "unit": "Teen Life", "word": "always", "meaning": "her zaman", "example_en": "He always does his homework.", "example_tr": "Her zaman ödevini yapar."},
+      { day: MD, "id": 3044, "slot": "aksam", "position": 8, "unit": "Teen Life", "word": "chat", "meaning": "sohbet etmek", "example_en": "I chat with my friends online.", "example_tr": "İnternette arkadaşlarımla sohbet ederim."},
+      { day: MD, "id": 3045, "slot": "aksam", "position": 9, "unit": "Teen Life", "word": "argue", "meaning": "tartışmak", "example_en": "My brother and I sometimes argue.", "example_tr": "Kardeşimle bazen tartışırız."},
+      { day: MD, "id": 3046, "slot": "aksam", "position": 10, "unit": "Teen Life", "word": "allow", "meaning": "izin vermek", "example_en": "My parents allow me to go out on Sundays.", "example_tr": "Ailem pazar günleri dışarı çıkmama izin veriyor."},
+      { day: MD, "id": 3047, "slot": "aksam", "position": 11, "unit": "Teen Life", "word": "pocket money", "meaning": "harçlık", "example_en": "I save my pocket money.", "example_tr": "Harçlığımı biriktiririm."}
+    ],
+    metro_attempts: [],
     patterns: [
       {"id": 700, "unit": "Friendship", "position": 0, "topics": ["Friendship"], "grp": "Davet ve öneri", "pattern": "Would you like to ...?", "meaning": "... ister misin? (kibar davet)", "example_en": "Would you like to come to my party?", "example_tr": "Partime gelmek ister misin?", "note": null},
       {"id": 701, "unit": "Friendship", "position": 1, "topics": ["Friendship"], "grp": "Davet ve öneri", "pattern": "Do you want to ...?", "meaning": "... ister misin? (samimi davet)", "example_en": "Do you want to come with me?", "example_tr": "Benimle gelmek ister misin?", "note": null},
@@ -76,6 +128,7 @@ window.LGS_CONFIG = { supabaseUrl: 'preview', supabaseAnonKey: 'preview' };
       select() { return b; }, order() { return b; }, limit(n) { lim = n; return b; },
       eq(k, v) { filters.push(r => r[k] === v); return b; },
       gte(k, v) { filters.push(r => r[k] >= v); return b; },
+      lte(k, v) { filters.push(r => r[k] <= v); return b; },
       in(k, vs) { filters.push(r => vs.includes(r[k])); return b; },
       insert(list) { if (!Array.isArray(list)) list = [list]; list.forEach(r => db[table].push({ id: ++qid, user_id: ME, created_at: new Date().toISOString(), ...r })); return ok(null); },
       update(p) { patch = p; return b; },
