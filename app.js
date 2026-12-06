@@ -232,6 +232,8 @@ async function startQuiz(title, list) {
   (ln.data || []).sort((a, b) => a.position - b.position).forEach(l => (lines[l.question_id] ||= []).push(l));
   const vocab = {};
   (v.data || []).sort((a, b) => a.position - b.position).forEach(w => (vocab[w.question_id] ||= []).push(w));
+  // Turkish: burak wants a single rule question per question
+  Object.keys(vocab).forEach(id => { if (subjOfQ(+id) === 'turkce') vocab[id] = vocab[id].slice(0, WARM_TR); });
   const meanings = poolBySubject([...(v.data || []), ...(pool.data || [])]);
   S.quiz = { title, list: ids, i: 0, sel: null, res: {}, vocab, meanings, warm: {}, vres: {}, lines, talk: {}, tried: {} };
   renderQuestion();
@@ -243,6 +245,7 @@ function poolBySubject(rows) {
   rows.forEach(w => { const k = subjOfQ(w.question_id) || 'ingilizce'; (by[k] ||= new Set()).add(w.meaning); });
   return Object.fromEntries(Object.entries(by).map(([k, set]) => [k, [...set]]));
 }
+const WARM_TR = 1; // Türkçe kural ısınması: soru başına kaç kural
 const isTr = w => subjOfQ(w.question_id) === 'turkce';
 // Distractors: other meanings from the same subject's lists, shuffled
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
