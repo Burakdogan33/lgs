@@ -308,7 +308,7 @@ function renderQuestion() {
   let verdict = '';
   if (r) {
     if (r.correct == null) verdict = `<div class="verdict wait"><b>İşaretlendi.</b><p>Cevap anahtarı eklenince doğru mu yanlış mı burada göreceksin.</p></div>`;
-    else if (r.pending) verdict = `<div class="verdict bad"><b>Yanlış. Doğru cevabı şimdilik söylemiyorum, ipuçlarına bak ve tekrar dene.</b>${r.hint ? `<p>İpucu: ${esc(r.hint)}</p>` : ''}${z.vocab[q.id]?.length ? `<p class="small">${q.subject === 'turkce' ? 'Kuralları hatırla:' : 'Bu sorunun kelimeleri:'}</p><div class="chips">${z.vocab[q.id].map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : ''}</div>`;
+    else if (r.pending) verdict = `<div class="verdict bad"><b>Yanlış. Doğru cevabı şimdilik söylemiyorum, ${q.subject === 'turkce' ? 'adım adım birlikte çözelim' : 'ipuçlarına bak'} ve tekrar dene.</b>${r.hint ? `<p>İpucu: ${esc(r.hint)}</p>` : ''}${z.vocab[q.id]?.length ? `<p class="small">${q.subject === 'turkce' ? 'Kuralları hatırla:' : 'Bu sorunun kelimeleri:'}</p><div class="chips">${z.vocab[q.id].map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : ''}</div>`;
     else verdict = `<div class="verdict ${r.correct ? 'ok' : 'bad'}"><b>${r.correct ? (tried != null ? 'Doğru! İpuçlarıyla buldun.' : 'Doğru!') : `${tried != null ? 'Yine yanlış.' : 'Yanlış.'} Doğru cevap ${L[r.answer]}.`}</b>${r.explanation ? `<p>${esc(r.explanation)}</p>` : ''}${!r.correct && z.vocab[q.id]?.length ? `<p class="small">${q.subject === 'turkce' ? 'Kuralları bir daha oku:' : 'Bu sorunun kelimelerine bir daha bak:'}</p><div class="chips">${z.vocab[q.id].map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : ''}</div>`;
   }
   const last = z.i === z.list.length - 1;
@@ -322,7 +322,7 @@ function renderQuestion() {
     ${verdict}
     <div class="sheet-foot">
       <button class="btn ghost" id="quit">Ana sayfa</button>
-      ${talkDue ? `<button class="btn" id="talk">Konuşmaları anlayalım (${z.lines[q.id].length})</button>`
+      ${talkDue ? `<button class="btn" id="talk">${q.subject === 'turkce' ? 'Adım adım çözelim' : 'Konuşmaları anlayalım'} (${z.lines[q.id].length})</button>`
         : r?.pending ? `<button class="btn" id="retry">Tekrar dene</button>`
         : r ? `<button class="btn" id="next">${last ? 'Sonucu gör' : 'Sonraki soru'}</button>`
           : `<button class="btn" id="submit" ${z.sel == null ? 'disabled' : ''}>İşaretle</button>`}
@@ -354,14 +354,14 @@ function renderQuestion() {
 // After a wrong answer: "Linda ne diyor?" for each speaker in the question
 function renderTalk(q) {
   const z = S.quiz, ls = z.lines[q.id], st = z.talk[q.id] ||= { i: 0, picked: null, res: [] };
-  const l = ls[st.i], done = st.picked != null, lastLine = st.i === ls.length - 1;
+  const l = ls[st.i], done = st.picked != null, lastLine = st.i === ls.length - 1, tr = q.subject === 'turkce';
   app.innerHTML = `
   <article class="sheet warm">
-    <div class="sheet-head"><span>Konuşmaları anlayalım · soru ${z.i + 1}</span><span>${st.i + 1}/${ls.length}</span></div>
+    <div class="sheet-head"><span>${tr ? 'Adım adım çözelim' : 'Konuşmaları anlayalım'} · soru ${z.i + 1}</span><span>${st.i + 1}/${ls.length}</span></div>
     <div class="track" aria-hidden="true">${ls.map((x, k) => `<span class="${st.res[k] == null ? '' : st.res[k] ? 'o' : 'x'} ${k === st.i ? 'cur' : ''}"></span>`).join('')}</div>
     ${q.image_url ? `<details class="qpeek"><summary>Soruyu göster</summary><img src="${esc(q.image_url)}" alt="Soru"></details>` : ''}
-    <blockquote class="quote"><b>${esc(l.speaker)}:</b> “${esc(l.quote)}”</blockquote>
-    <p class="talkq">${esc(l.speaker)} ne diyor?</p>
+    ${tr ? `<p class="talkq" style="margin-top:16px">${esc(l.speaker)}</p><blockquote class="quote">${esc(l.quote)}</blockquote>`
+         : `<blockquote class="quote"><b>${esc(l.speaker)}:</b> “${esc(l.quote)}”</blockquote><p class="talkq">${esc(l.speaker)} ne diyor?</p>`}
     <div class="opts">${l.options.map((m, k) => {
       let cls = '';
       if (done) { if (k === l.answer) cls = 'right'; else if (k === st.picked) cls = 'wrong'; }
@@ -369,7 +369,7 @@ function renderTalk(q) {
     }).join('')}</div>
     <div class="sheet-foot">
       <button class="btn ghost" id="quit">Ana sayfa</button>
-      ${done ? `<button class="btn" id="tnext">${lastLine ? 'Soruya dön' : 'Sonraki konuşma'}</button>` : ''}
+      ${done ? `<button class="btn" id="tnext">${lastLine ? 'Soruya dön ve tekrar dene' : tr ? 'Sonraki adım' : 'Sonraki konuşma'}</button>` : ''}
     </div>
   </article>`;
   app.querySelectorAll('.opt:not(:disabled)').forEach(b => b.onclick = () => { st.picked = +b.dataset.k; st.res[st.i] = st.picked === l.answer; renderTalk(q); });
