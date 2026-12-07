@@ -202,32 +202,32 @@ function renderHome() {
   }).join('');
   app.innerHTML = `
   <div class="stack">
+    <div class="grid2">${panels}</div>
+    <div class="legend"><span><b style="background:var(--ok)"></b>Doğru</span><span><b style="background:var(--bad)"></b>Yanlış</span><span><b style="background:var(--wait)"></b>Cevap anahtarı bekleniyor</span></div>
+    ${pending ? `<p class="muted small">${pending} sorunun cevap anahtarı henüz eklenmedi. Eklenince sonuçlar kendiliğinden güncellenir.</p>` : ''}
     ${goalRows ? `<section class="card goal"><h2 style="margin:0 0 8px">Günlük hedef</h2>${goalRows}<p class="small muted" style="margin:8px 0 0">Yanlış defterindeki sorular da sayılır.</p></section>` : ''}
     <section class="today">
       <div><h2>${fmtDay(lastDay)}</h2>
       <p>${dayQs.length} soru · ${dayLeft ? dayLeft + ' tanesi çözülmedi' : 'hepsi çözüldü'}</p></div>
       <button class="btn" id="startDay">${dayLeft ? 'Başla' : 'Tekrar çöz'}</button>
     </section>
-    <div class="grid2">
-      <section class="card subj"><h2>Yanlış defterim<span>${wrong.length} soru</span></h2>
-        ${wrong.length ? `<p class="small muted">Doğru çözdüğün soru defterden çıkar.</p>
-          ${wrongTests.map(k => { const [s, t] = k.split('|'); const n = wrong.filter(q => q.subject + '|' + q.topic === k).length;
-            return `<button class="row" data-wrong="${esc(k)}"><div class="rtop"><span class="rname">${esc(SUBJECTS[s])} · ${esc(t)}</span><span class="n x">${n} yanlış</span></div></button>`; }).join('')}
-          <div class="btns"><button class="btn" id="startWrong">Hepsini tekrar çöz (${wrong.length})</button></div>`
-        : '<p class="muted">Defterin boş. Yanlış yaptığın sorular burada toplanır, doğru çözünce çıkar.</p>'}
-      </section>
+    ${metroCard()}
       <section class="card subj"><h2>Kelime ve kural tekrarı<span>${tracked} tanesi takipte</span></h2>
         <p class="small muted">Bilemediğin kelimeler yeniden sorulur. Doğru bildikçe 1, 3, 7 ve 14 gün sonra tekrar gelir; yanlış yaparsan baştan başlar.</p>
         ${due.length ? `<div class="chips">${due.slice(0, 12).map(w => `<span>${esc(w.word)}</span>`).join('')}${due.length > 12 ? `<span>+${due.length - 12}</span>` : ''}</div>
           <div class="btns"><button class="btn" id="startWords">Kelimeleri tekrar et (${Math.min(due.length, 15)})</button></div>`
         : `<p class="muted">${tracked ? 'Bugün tekrar edilecek kelime yok.' : 'Isınmada bilemediğin kelimeler burada birikecek.'}</p>`}
       </section>
-    </div>
-    ${metroCard()}
-    <div class="grid2">${panels}</div>
-    <div class="legend"><span><b style="background:var(--ok)"></b>Doğru</span><span><b style="background:var(--bad)"></b>Yanlış</span><span><b style="background:var(--wait)"></b>Cevap anahtarı bekleniyor</span></div>
-    ${pending ? `<p class="muted small">${pending} sorunun cevap anahtarı henüz eklenmedi. Eklenince sonuçlar kendiliğinden güncellenir.</p>` : ''}
+    <details class="card subj fold" id="wrongBox"${localStorage.getItem('lgs-wrong-open') ? ' open' : ''}>
+      <summary><h2>Yanlış defterim<span>${wrong.length} soru ▾</span></h2></summary>
+        ${wrong.length ? `<p class="small muted">Doğru çözdüğün soru defterden çıkar.</p>
+          ${wrongTests.map(k => { const [s, t] = k.split('|'); const n = wrong.filter(q => q.subject + '|' + q.topic === k).length;
+            return `<button class="row" data-wrong="${esc(k)}"><div class="rtop"><span class="rname">${esc(SUBJECTS[s])} · ${esc(tName(t))}</span><span class="n x">${n} yanlış</span></div></button>`; }).join('')}
+          <div class="btns"><button class="btn" id="startWrong">Hepsini tekrar çöz (${wrong.length})</button></div>`
+        : '<p class="muted">Defterin boş. Yanlış yaptığın sorular burada toplanır, doğru çözünce çıkar.</p>'}
+    </details>
   </div>`;
+  const wb = document.getElementById('wrongBox'); wb.ontoggle = () => wb.open ? localStorage.setItem('lgs-wrong-open', '1') : localStorage.removeItem('lgs-wrong-open');
   document.getElementById('startDay').onclick = () => startQuiz(fmtDay(lastDay), dayLeft ? dayQs.filter(q => status(q) === 'new') : dayQs);
   const sw = document.getElementById('startWrong'); if (sw) sw.onclick = () => startQuiz('Yanlış defteri', wrong);
   const sv = document.getElementById('startWords'); if (sv) sv.onclick = () => startReview(due.slice(0, 15));
