@@ -252,3 +252,14 @@ drop policy if exists metro_att_insert on public.metro_attempts;
 create policy metro_att_insert on public.metro_attempts for insert with check (user_id = auth.uid());
 grant select, insert, update, delete on public.metro_words, public.metro_attempts to authenticated;
 grant usage, select on sequence public.metro_attempts_id_seq to authenticated;
+-- Daily publishing: which tests the student may open on a given day (burak picks in Yönetim)
+create table if not exists public.published_tests (
+  day date not null, subject text not null, topic text not null,
+  primary key (day, subject, topic)
+);
+alter table public.published_tests enable row level security;
+drop policy if exists published_read on public.published_tests;
+create policy published_read on public.published_tests for select to authenticated using (true);
+drop policy if exists published_admin on public.published_tests;
+create policy published_admin on public.published_tests for all to authenticated using (public.is_admin()) with check (public.is_admin());
+grant select, insert, update, delete on public.published_tests to authenticated;

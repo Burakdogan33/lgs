@@ -75,6 +75,7 @@ window.LGS_CONFIG = { supabaseUrl: 'preview', supabaseAnonKey: 'preview' };
       { day: MD, "id": 3047, "slot": "aksam", "position": 11, "unit": "Teen Life", "word": "pocket money", "meaning": "harçlık", "example_en": "I save my pocket money.", "example_tr": "Harçlığımı biriktiririm."}
     ],
     metro_attempts: [],
+    published_tests: [],
     patterns: [
       {"id": 700, "unit": "Friendship", "position": 0, "topics": ["Friendship"], "grp": "Davet ve öneri", "pattern": "Would you like to ...?", "meaning": "... ister misin? (kibar davet)", "example_en": "Would you like to come to my party?", "example_tr": "Partime gelmek ister misin?", "note": null},
       {"id": 701, "unit": "Friendship", "position": 1, "topics": ["Friendship"], "grp": "Davet ve öneri", "pattern": "Do you want to ...?", "meaning": "... ister misin? (samimi davet)", "example_en": "Do you want to come with me?", "example_tr": "Benimle gelmek ister misin?", "note": null},
@@ -132,9 +133,11 @@ window.LGS_CONFIG = { supabaseUrl: 'preview', supabaseAnonKey: 'preview' };
       in(k, vs) { filters.push(r => vs.includes(r[k])); return b; },
       insert(list) { if (!Array.isArray(list)) list = [list]; list.forEach(r => db[table].push({ id: ++qid, user_id: ME, created_at: new Date().toISOString(), ...r })); return ok(null); },
       update(p) { patch = p; return b; },
+      delete() { patch = '__del'; return b; },
       maybeSingle() { return b.then(r => ({ data: r.data[0] || null, error: null })); },
       then(res, rej) {
         const hit = db[table].filter(r => filters.every(f => f(r)));
+        if (patch === '__del') { db[table] = db[table].filter(r => !hit.includes(r)); return ok(null).then(res, rej); }
         if (patch) { hit.forEach(r => Object.assign(r, patch)); return ok(null).then(res, rej); }
         let out = rows().filter(r => filters.every(f => f(r)));
         if (table === 'attempts') out.sort((a, b) => b.created_at < a.created_at ? -1 : 1);

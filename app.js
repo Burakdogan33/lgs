@@ -17,7 +17,7 @@ if (!cfg.supabaseUrl || !cfg.supabaseAnonKey || !window.supabase) {
 }
 const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
 
-const S = { user: null, profile: null, questions: [], quiz: null, adminTab: 'ekle' };
+const S = { user: null, profile: null, questions: [], quiz: null, adminTab: 'yayin' };
 
 // status of a question for the current user
 const status = q => q.last_chosen == null ? 'new' : q.answer == null ? (q.has_answer ? 'x' : 'w') : q.last_chosen === q.answer ? 'o' : 'x';
@@ -25,7 +25,14 @@ const status = q => q.last_chosen == null ? 'new' : q.answer == null ? (q.has_an
 async function loadQuestions() {
   const { data, error } = await sb.rpc('get_questions');
   if (error) { toast('Sorular yüklenemedi: ' + error.message); S.questions = []; return; }
-  S.questions = data || [];
+  S.allQuestions = data || [];
+  // burak: English tests are opened per day from Yönetim > Bugün açık testler; Turkish stays open.
+  // Admin sees everything. Old wrong answers stay reachable through the wrong-notebook (built from allQuestions).
+  const pub = await sb.from('published_tests').select('subject,topic').eq('day', todayStr());
+  S.published = pub.error ? null : new Set((pub.data || []).map(r => r.subject + '|' + r.topic));
+  const admin = S.profile?.role === 'admin';
+  S.questions = admin || !S.published ? S.allQuestions
+    : S.allQuestions.filter(q => q.subject !== 'ingilizce' || S.published.has(q.subject + '|' + q.topic));
   await Promise.all([loadVocabStats(), loadGoal(), loadPatterns(), loadMetro()]);
 }
 async function loadPatterns() {
@@ -36,7 +43,7 @@ async function loadPatterns() {
 /* ---------- daily goal ---------- */
 // Daily goals per subject (null = no goal yet). burak: 20 is for English.
 const GOALS = { ingilizce: 20, turkce: null };
-const subjOfQ = id => S.questions.find(q => q.id === id)?.subject;
+const subjOfQ = id => (S.allQuestions || S.questions).find(q => q.id === id)?.subject;
 const dayKey = d => { d = new Date(d); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 async function loadGoal() {
   const since = new Date(Date.now() - 90 * DAY).toISOString();
@@ -157,7 +164,7 @@ function renderHome() {
   const lastDay = qs.reduce((m, q) => q.day > m ? q.day : m, qs[0].day);
   const dayQs = qs.filter(q => q.day === lastDay);
   const dayLeft = dayQs.filter(q => status(q) === 'new').length;
-  const wrong = qs.filter(q => status(q) === 'x');
+  const wrong = (S.allQuestions || qs).filter(q => status(q) === 'x');
   const wrongTests = [...new Set(wrong.map(q => q.subject + '|' + q.topic))].sort((a, b) => a.localeCompare(b, 'tr', { numeric: true }));
   const { due, tracked } = dueWords();
   const pending = qs.filter(q => status(q) === 'w').length;
@@ -759,6 +766,7 @@ async function renderAdmin() {
     <div class="btns" style="margin:0"><button class="btn ghost small" id="back">← Ana sayfa</button></div>
     <h1>Yönetim</h1>
     <div class="tabs" role="group">
+      <button data-t="yayin" aria-pressed="${t === 'yayin'}">Bugün açık testler</button>
       <button data-t="ekle" aria-pressed="${t === 'ekle'}">Soru ekle</button>
       <button data-t="cevap" aria-pressed="${t === 'cevap'}">Cevap anahtarı</button>
       <button data-t="ilerleme" aria-pressed="${t === 'ilerleme'}">İlerleme</button>
@@ -769,7 +777,36 @@ async function renderAdmin() {
   document.getElementById('back').onclick = async () => { await loadQuestions(); renderHome(); };
   app.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { S.adminTab = b.dataset.t; renderAdmin(); });
   const pane = document.getElementById('pane');
-  if (t === 'ekle') adminAdd(pane); else if (t === 'cevap') adminKey(pane); else if (t === 'rapor') adminReport(pane); else adminProgress(pane);
+  if (t === 'yayin') adminPublish(pane); else if (t === 'ekle') adminAdd(pane); else if (t === 'cevap') adminKey(pane); else if (t === 'rapor') adminReport(pane); else adminProgress(pane);
+}
+
+// Which English tests the student can open today (rows in published_tests for today's date)
+async function adminPublish(pane) {
+  const day = todayStr();
+  const { data, error } = await sb.from('published_tests').select('subject,topic').eq('day', day);
+  if (error) { pane.innerHTML = `<div class="card"><p>Yayın tablosu bulunamadı: ${esc(error.message)}</p></div>`; return; }
+  const on = new Set((data || []).map(r => r.topic));
+  const all = (S.allQuestions || S.questions).filter(q => q.subject === 'ingilizce');
+  const topics = [...new Set(all.map(q => q.topic))].sort((a, b) => a.localeCompare(b, 'tr', { numeric: true }));
+  const n = on.size;
+  pane.innerHTML = `<div class="card">
+    <h2 style="margin:0 0 6px">${fmtDay(day)}</h2>
+    <p class="small muted">Efe İngilizcede bugün yalnızca işaretlediğin testleri görür. Seçim sadece bugün için geçerli, yarın yeniden seçersin. Türkçe testler hep açık.</p>
+    ${n > 2 ? `<p class="small" style="color:var(--bad)">Bugün ${n} test açık (hedef 2).</p>` : `<p class="small"><b>${n}/2</b> test açık.</p>`}
+    ${topics.length ? topics.map(t => { const tq = all.filter(q => q.topic === t);
+      return `<label class="row pub"><input type="checkbox" data-pub="${esc(t)}" ${on.has(t) ? 'checked' : ''}>
+        <span class="rname">${esc(t)}</span><span class="n">${tq.length} soru · ${fmtDay(tq[0].day).replace(/ \S+$/, '')}</span></label>`; }).join('')
+      : '<p class="muted">Henüz İngilizce test yok.</p>'}
+  </div>`;
+  pane.querySelectorAll('[data-pub]').forEach(cb => cb.onchange = async () => {
+    cb.disabled = true;
+    const topic = cb.dataset.pub;
+    const r = cb.checked
+      ? await sb.from('published_tests').insert({ day, subject: 'ingilizce', topic })
+      : await sb.from('published_tests').delete().eq('day', day).eq('subject', 'ingilizce').eq('topic', topic);
+    if (r.error) toast('Kaydedilemedi: ' + r.error.message); else toast(cb.checked ? `${topic} bugün açık.` : `${topic} kapatıldı.`);
+    adminPublish(pane);
+  });
 }
 
 // Cevap anahtarı metni: "1-A", "2) c", "3. B", tek başına "D" ya da tek satırda "ABCDA..." olabilir.
