@@ -31,7 +31,7 @@ async function loadQuestions() {
   const { data, error } = await sb.rpc('get_questions');
   if (error) { toast('Sorular yüklenemedi: ' + error.message); S.questions = []; return; }
   S.allQuestions = data || [];
-  // burak: English tests are opened per day from Yönetim > Bugün açık testler; Turkish stays open.
+  // burak: tests of every subject in GATED are opened per day from Yönetim > Bugün açık testler.
   // Admin sees everything. Old wrong answers stay reachable through the wrong-notebook (built from allQuestions).
   const pub = await sb.from('published_tests').select('subject,topic').eq('day', todayStr());
   S.published = pub.error ? null : new Set((pub.data || []).map(r => r.subject + '|' + r.topic));
@@ -204,7 +204,7 @@ function renderHome() {
         const done = tq.filter(q => status(q) !== 'new').length;
         const label = done === tq.length ? `${tb.c.o}/${tq.length} doğru` : done ? `${done}/${tq.length} çözüldü` : `${tq.length} soru`;
         return `<button class="row" data-subj="${key}" data-topic="${esc(t)}"><div class="rtop"><span class="rname">${esc(tName(t))}</span><span class="n">${label}</span></div>${tb.html}</button>`;
-      }).join('')).join('') : '<p class="muted">Bu derste henüz soru yok.</p>'}
+      }).join('')).join('') : `<p class="muted">${(S.allQuestions || []).some(q => q.subject === key) ? 'Bugün bu derste açık test yok.' : 'Bu derste henüz soru yok.'}</p>`}
     </section>`;
   }).join('');
 
