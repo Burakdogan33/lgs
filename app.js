@@ -35,7 +35,7 @@ async function loadQuestions() {
   // Admin sees everything. Old wrong answers stay reachable through the wrong-notebook (built from allQuestions).
   const pub = await sb.from('published_tests').select('subject,topic').eq('day', todayStr());
   S.published = pub.error ? null : new Set((pub.data || []).map(r => r.subject + '|' + r.topic));
-  const admin = S.profile?.role === 'admin';
+  const admin = S.profile?.role === 'admin' && !asStudent();
   S.questions = admin || !S.published ? S.allQuestions
     : S.allQuestions.filter(q => !GATED.includes(q.subject) || S.published.has(q.subject + '|' + q.topic));
   await Promise.all([loadVocabStats(), loadGoal(), loadMetro(), loadUnits()]);
@@ -154,11 +154,20 @@ async function afterLogin(user) {
   S.user = user;
   const { data } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
   S.profile = data || { display_name: user.email, role: 'student' };
+  await renderWho();
+}
+// Admin can preview the app as the student sees it (burak 2026-12-07: "Efe'nin gözünden"); own progress, student's open tests
+const asStudent = () => S.profile?.role === 'admin' && !!localStorage.getItem('lgs-as-student');
+async function renderWho() {
+  const admin = S.profile.role === 'admin', st = asStudent();
   who.innerHTML = `<span>${esc(S.profile.display_name)}</span>
-    ${S.profile.role === 'admin' ? '<button class="btn small ghost" id="goAdmin">Yönetim</button>' : ''}
+    ${admin ? `<button class="btn small ghost" id="asStudent">${st ? 'Yönetici görünümü' : 'Efe gibi gör'}</button>` : ''}
+    ${admin && !st ? '<button class="btn small ghost" id="goAdmin">Yönetim</button>' : ''}
     <button class="btn small ghost" id="logout">Çıkış</button>`;
   document.getElementById('logout').onclick = () => sb.auth.signOut();
   const ga = document.getElementById('goAdmin'); if (ga) ga.onclick = renderAdmin;
+  const as = document.getElementById('asStudent');
+  if (as) as.onclick = () => { st ? localStorage.removeItem('lgs-as-student') : localStorage.setItem('lgs-as-student', '1'); renderWho(); };
   await loadQuestions();
   renderHome();
 }
@@ -207,6 +216,7 @@ function renderHome() {
   }).join('');
   app.innerHTML = `
   <div class="stack">
+    ${asStudent() ? '<p class="small" style="margin:0;color:var(--wait)">Efe\'nin gözünden bakıyorsun: sadece bugün açık testler görünüyor. Sonuçlar senin hesabına yazılır.</p>' : ''}
     <div class="grid2">${panels}</div>
     <div class="legend"><span><b style="background:var(--ok)"></b>Doğru</span><span><b style="background:var(--bad)"></b>Yanlış</span><span><b style="background:var(--wait)"></b>Cevap anahtarı bekleniyor</span></div>
     ${pending ? `<p class="muted small">${pending} sorunun cevap anahtarı henüz eklenmedi. Eklenince sonuçlar kendiliğinden güncellenir.</p>` : ''}
