@@ -35,7 +35,7 @@ $$;
 create table if not exists public.questions (
   id bigserial primary key,
   day date not null default current_date,          -- hangi günün sorusu
-  subject text not null check (subject in ('ingilizce','turkce')),
+  subject text not null check (subject in ('ingilizce','turkce','paragraf')),
   topic text not null,
   prompt text not null default '',                 -- resimli sorularda boş kalır
   image_url text,
@@ -275,3 +275,7 @@ create policy units_read on public.test_units for select to authenticated using 
 drop policy if exists units_admin on public.test_units;
 create policy units_admin on public.test_units for all to authenticated using (public.is_admin()) with check (public.is_admin());
 grant select, insert, update, delete on public.test_units to authenticated;
+
+-- Paragraf as its own subject (burak 2026-12-07)
+alter table public.questions drop constraint if exists questions_subject_check;
+alter table public.questions add constraint questions_subject_check check (subject in ('ingilizce','turkce','paragraf'));

@@ -3,7 +3,9 @@ const cfg = window.LGS_CONFIG || {};
 const app = document.getElementById('app');
 const who = document.getElementById('who');
 const toastEl = document.getElementById('toast');
-const SUBJECTS = { ingilizce: 'İngilizce', turkce: 'Türkçe' };
+const SUBJECTS = { ingilizce: 'İngilizce', turkce: 'Türkçe', paragraf: 'Paragraf' };
+// Turkish-language subjects: step-by-step help instead of dialogue help
+const trLike = q => q.subject === 'turkce' || q.subject === 'paragraf';
 const L = ['A', 'B', 'C', 'D'];
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -53,7 +55,7 @@ const unitHead = (u, groups) => groups.length > 1 || u ? `<h3 class="unit">${esc
 
 /* ---------- daily goal ---------- */
 // Daily goals per subject (null = no goal yet). burak: 20 is for English.
-const GOALS = { ingilizce: 20, turkce: null };
+const GOALS = { ingilizce: 20, turkce: null, paragraf: null };
 const subjOfQ = id => (S.allQuestions || S.questions).find(q => q.id === id)?.subject;
 const dayKey = d => { d = new Date(d); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 async function loadGoal() {
@@ -461,6 +463,8 @@ function renderQuestion() {
   const r = z.res[q.id];
   if (!r && z.vocab[q.id]?.length && z.warm[q.id]?.i !== 'done') return renderWarm(q);
   if (!r && z.sents[q.id]?.length && !z.sst[q.id]?.done) return renderSent(q);
+  // Paragraf (burak 2026-12-07): first only the question stem (stored in prompt), then the full text and options
+  if (!r && q.subject === 'paragraf' && q.prompt && !(z.stem ||= {})[q.id]) return renderStem(q);
   const track = z.list.map((id, k) => {
     const rr = z.res[id];
     const cls = rr ? (rr.correct == null ? 'w' : rr.correct ? 'o' : 'x') : '';
@@ -478,8 +482,8 @@ function renderQuestion() {
   let verdict = '';
   if (r) {
     if (r.correct == null) verdict = `<div class="verdict wait"><b>İşaretlendi.</b><p>Cevap anahtarı eklenince doğru mu yanlış mı burada göreceksin.</p></div>`;
-    else if (r.pending) verdict = `<div class="verdict bad"><b>Yanlış. Doğru cevabı şimdilik söylemiyorum, ${q.subject === 'turkce' ? 'adım adım birlikte çözelim' : 'ipuçlarına bak'} ve tekrar dene.</b>${r.hint ? `<p>İpucu: ${esc(r.hint)}</p>` : ''}${z.vocab[q.id]?.length ? `<p class="small">${q.subject === 'turkce' ? 'Kuralları hatırla:' : 'Bu sorunun kelimeleri:'}</p><div class="chips">${z.vocab[q.id].map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : ''}</div>`;
-    else verdict = `<div class="verdict ${r.correct ? 'ok' : 'bad'}"><b>${r.correct ? (tried != null ? 'Doğru! İpuçlarıyla buldun.' : 'Doğru!') : `${tried != null ? 'Yine yanlış.' : 'Yanlış.'} Doğru cevap ${L[r.answer]}.`}</b>${r.explanation ? `<p>${esc(r.explanation)}</p>` : ''}${!r.correct && z.vocab[q.id]?.length ? `<p class="small">${q.subject === 'turkce' ? 'Kuralları bir daha oku:' : 'Bu sorunun kelimelerine bir daha bak:'}</p><div class="chips">${z.vocab[q.id].map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : ''}</div>`;
+    else if (r.pending) verdict = `<div class="verdict bad"><b>Yanlış. Doğru cevabı şimdilik söylemiyorum, ${trLike(q) ? 'adım adım birlikte çözelim' : 'ipuçlarına bak'} ve tekrar dene.</b>${r.hint ? `<p>İpucu: ${esc(r.hint)}</p>` : ''}${z.vocab[q.id]?.length ? `<p class="small">${trLike(q) ? 'Kuralları hatırla:' : 'Bu sorunun kelimeleri:'}</p><div class="chips">${z.vocab[q.id].map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : ''}</div>`;
+    else verdict = `<div class="verdict ${r.correct ? 'ok' : 'bad'}"><b>${r.correct ? (tried != null ? 'Doğru! İpuçlarıyla buldun.' : 'Doğru!') : `${tried != null ? 'Yine yanlış.' : 'Yanlış.'} Doğru cevap ${L[r.answer]}.`}</b>${r.explanation ? `<p>${esc(r.explanation)}</p>` : ''}${!r.correct && z.vocab[q.id]?.length ? `<p class="small">${trLike(q) ? 'Kuralları bir daha oku:' : 'Bu sorunun kelimelerine bir daha bak:'}</p><div class="chips">${z.vocab[q.id].map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : ''}</div>`;
   }
   const last = z.i === z.list.length - 1;
   const talkDue = r && r.pending && z.lines[q.id]?.length && !z.talk[q.id]?.done;
@@ -487,12 +491,12 @@ function renderQuestion() {
   <article class="sheet">
     <div class="sheet-head"><span>${esc(SUBJECTS[q.subject])} · ${esc(q.topic)}</span><span>${z.i + 1}/${z.list.length}</span></div>
     <div class="track" aria-hidden="true">${track}</div>
-    <div class="q">${esc(q.prompt)}${q.image_url ? `<img src="${esc(q.image_url)}" alt="Soru ${z.i + 1}">` : ''}</div>
+    <div class="q">${q.subject === 'paragraf' && q.image_url ? '' : esc(q.prompt)}${q.image_url ? `<img src="${esc(q.image_url)}" alt="Soru ${z.i + 1}">` : ''}</div>
     <div class="opts ${imgOnly ? 'only' : ''}">${opts}</div>
     ${verdict}
     <div class="sheet-foot">
       <button class="btn ghost" id="quit">Ana sayfa</button>
-      ${talkDue ? `<button class="btn" id="talk">${q.subject === 'turkce' ? 'Adım adım çözelim' : 'Konuşmaları anlayalım'} (${z.lines[q.id].length})</button>`
+      ${talkDue ? `<button class="btn" id="talk">${trLike(q) ? 'Adım adım çözelim' : 'Konuşmaları anlayalım'} (${z.lines[q.id].length})</button>`
         : r?.pending ? `<button class="btn" id="retry">Tekrar dene</button>`
         : r ? `<button class="btn" id="next">${last ? 'Sonucu gör' : 'Sonraki soru'}</button>`
           : `<button class="btn" id="submit" ${z.sel == null ? 'disabled' : ''}>İşaretle</button>`}
@@ -554,10 +558,28 @@ function renderSent(q) {
   window.scrollTo({ top: 0 });
 }
 
+function renderStem(q) {
+  const z = S.quiz;
+  app.innerHTML = `
+  <article class="sheet warm">
+    <div class="sheet-head"><span>${esc(SUBJECTS[q.subject])} · ${esc(q.topic)}</span><span>${z.i + 1}/${z.list.length}</span></div>
+    <p class="talkq" style="margin-top:16px">Önce soruyu oku. Metinde neyi arayacağını bil.</p>
+    <blockquote class="quote stem">${esc(q.prompt)}</blockquote>
+    <p class="small muted">Şimdi metni bu soruyu aklında tutarak oku.</p>
+    <div class="sheet-foot">
+      <button class="btn ghost" id="quit">Ana sayfa</button>
+      <button class="btn" id="showFull">Metni ve şıkları göster</button>
+    </div>
+  </article>`;
+  document.getElementById('quit').onclick = () => renderHome();
+  document.getElementById('showFull').onclick = () => { z.stem[q.id] = true; renderQuestion(); };
+  window.scrollTo({ top: 0 });
+}
+
 // After a wrong answer: "Linda ne diyor?" for each speaker in the question
 function renderTalk(q) {
   const z = S.quiz, ls = z.lines[q.id], st = z.talk[q.id] ||= { i: 0, picked: null, res: [] };
-  const l = ls[st.i], done = st.picked != null, lastLine = st.i === ls.length - 1, tr = q.subject === 'turkce';
+  const l = ls[st.i], done = st.picked != null, lastLine = st.i === ls.length - 1, tr = trLike(q);
   app.innerHTML = `
   <article class="sheet warm">
     <div class="sheet-head"><span>${tr ? 'Adım adım çözelim' : 'Konuşmaları anlayalım'} · soru ${z.i + 1}</span><span>${st.i + 1}/${ls.length}</span></div>
@@ -740,7 +762,7 @@ function parseKey(text) {
   return lines.map(l => { const m = l.replace(/^\s*\d+\s*[-.):\s]*\s*/, '').match(/^[a-dA-D]\b/); return m ? L.indexOf(m[0].toUpperCase()) : null; });
 }
 const readText = file => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsText(file, 'utf-8'); });
-const isImageOnly = q => !q.prompt && q.options.every((o, k) => o === L[k]);
+const isImageOnly = q => (!q.prompt || q.subject === 'paragraf') && q.options.every((o, k) => o === L[k]);
 const subjOptions = `<option value="ingilizce">İngilizce</option><option value="turkce">Türkçe</option>`;
 
 function adminAdd(pane) {
