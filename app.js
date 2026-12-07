@@ -5,6 +5,9 @@ const who = document.getElementById('who');
 const toastEl = document.getElementById('toast');
 const SUBJECTS = { ingilizce: 'İngilizce', turkce: 'Türkçe', paragraf: 'Paragraf' };
 // Turkish-language subjects: step-by-step help instead of dialogue help
+// Subjects whose tests burak opens per day in Yönetim > Bugün açık testler (Turkish grammar stays open)
+const GATED = ['ingilizce', 'paragraf'];
+const PUB_TARGET = { ingilizce: 2, paragraf: null };
 const trLike = q => q.subject === 'turkce' || q.subject === 'paragraf';
 const L = ['A', 'B', 'C', 'D'];
 
@@ -34,7 +37,7 @@ async function loadQuestions() {
   S.published = pub.error ? null : new Set((pub.data || []).map(r => r.subject + '|' + r.topic));
   const admin = S.profile?.role === 'admin';
   S.questions = admin || !S.published ? S.allQuestions
-    : S.allQuestions.filter(q => q.subject !== 'ingilizce' || S.published.has(q.subject + '|' + q.topic));
+    : S.allQuestions.filter(q => !GATED.includes(q.subject) || S.published.has(q.subject + '|' + q.topic));
   await Promise.all([loadVocabStats(), loadGoal(), loadMetro(), loadUnits()]);
 }
 // Units (burak 2026-12-07: "ünite ünite gideceğim"): table test_units(subject, topic, unit) groups tests on home and in Yönetim
@@ -730,26 +733,30 @@ async function adminPublish(pane) {
   const day = todayStr();
   const { data, error } = await sb.from('published_tests').select('subject,topic').eq('day', day);
   if (error) { pane.innerHTML = `<div class="card"><p>Yayın tablosu bulunamadı: ${esc(error.message)}</p></div>`; return; }
-  const on = new Set((data || []).map(r => r.topic));
-  const all = (S.allQuestions || S.questions).filter(q => q.subject === 'ingilizce');
-  const topics = [...new Set(all.map(q => q.topic))].sort((a, b) => a.localeCompare(b, 'tr', { numeric: true }));
-  const n = on.size;
-  pane.innerHTML = `<div class="card">
-    <h2 style="margin:0 0 6px">${fmtDay(day)}</h2>
-    <p class="small muted">Efe İngilizcede bugün yalnızca işaretlediğin testleri görür. Seçim sadece bugün için geçerli, yarın yeniden seçersin. Türkçe testler hep açık.</p>
-    ${n > 2 ? `<p class="small" style="color:var(--bad)">Bugün ${n} test açık (hedef 2).</p>` : `<p class="small"><b>${n}/2</b> test açık.</p>`}
-    ${topics.length ? byUnit('ingilizce', topics).map(([u, ts], _, groups) => unitHead(u, groups) + ts.map(t => { const tq = all.filter(q => q.topic === t);
-      return `<label class="row pub"><input type="checkbox" data-pub="${esc(t)}" ${on.has(t) ? 'checked' : ''}>
+  const on = new Set((data || []).map(r => r.subject + '|' + r.topic));
+  const section = subj => {
+    const all = (S.allQuestions || S.questions).filter(q => q.subject === subj);
+    const topics = [...new Set(all.map(q => q.topic))].sort(cmpTr);
+    const n = topics.filter(t => on.has(subj + '|' + t)).length, target = PUB_TARGET[subj];
+    return `<div class="card">
+    <h2 style="margin:0 0 6px">${SUBJECTS[subj]}</h2>
+    ${target ? (n > target ? `<p class="small" style="color:var(--bad)">Bugün ${n} test açık (hedef ${target}).</p>` : `<p class="small"><b>${n}/${target}</b> test açık.</p>`) : `<p class="small"><b>${n}</b> test açık.</p>`}
+    ${topics.length ? byUnit(subj, topics).map(([u, ts], _, groups) => unitHead(u, groups) + ts.map(t => { const tq = all.filter(q => q.topic === t);
+      return `<label class="row pub"><input type="checkbox" data-subj="${subj}" data-pub="${esc(t)}" ${on.has(subj + '|' + t) ? 'checked' : ''}>
         <span class="rname">${esc(tName(t))}</span><span class="n">${tq.length} soru · ${fmtDay(tq[0].day).replace(/ \S+$/, '')}</span></label>`; }).join('')).join('')
-      : '<p class="muted">Henüz İngilizce test yok.</p>'}
+      : `<p class="muted">Henüz ${SUBJECTS[subj]} testi yok.</p>`}
   </div>`;
+  };
+  pane.innerHTML = `<div class="stack"><div class="card"><h2 style="margin:0 0 6px">${fmtDay(day)}</h2>
+    <p class="small muted">Efe İngilizce ve Paragrafta bugün yalnızca işaretlediğin testleri görür. Seçim sadece bugün için geçerli, yarın yeniden seçersin. Türkçe testler hep açık.</p></div>
+    ${GATED.map(section).join('')}</div>`;
   pane.querySelectorAll('[data-pub]').forEach(cb => cb.onchange = async () => {
     cb.disabled = true;
-    const topic = cb.dataset.pub;
+    const topic = cb.dataset.pub, subject = cb.dataset.subj;
     const r = cb.checked
-      ? await sb.from('published_tests').insert({ day, subject: 'ingilizce', topic })
-      : await sb.from('published_tests').delete().eq('day', day).eq('subject', 'ingilizce').eq('topic', topic);
-    if (r.error) toast('Kaydedilemedi: ' + r.error.message); else toast(cb.checked ? `${topic} bugün açık.` : `${topic} kapatıldı.`);
+      ? await sb.from('published_tests').insert({ day, subject, topic })
+      : await sb.from('published_tests').delete().eq('day', day).eq('subject', subject).eq('topic', topic);
+    if (r.error) toast('Kaydedilemedi: ' + r.error.message); else toast(cb.checked ? `${SUBJECTS[subject]} · ${tName(topic)} bugün açık.` : `${SUBJECTS[subject]} · ${tName(topic)} kapatıldı.`);
     adminPublish(pane);
   });
 }
