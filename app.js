@@ -1062,7 +1062,7 @@ async function adminStudent(pane) {
   const mt = (ma.data || []).filter(x => x.user_id === sid && isToday(x)), mok = mt.filter(x => x.correct).length;
   const vt = (va.data || []).filter(x => x.user_id === sid && isToday(x)), vok = vt.filter(x => x.correct).length;
   const fmtT = t => new Date(t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
-  const testName = k => { const [sj, tp] = k.split('|'); return `${SUBJECTS[sj] || sj} · ${tName(tp)}`; };
+  const testName = k => { const [sj, tp] = k.split('|'), u = S.units?.get(k); return `${SUBJECTS[sj] || sj} · ${u ? u.split(' · ')[0] + ' · ' : ''}${tName(tp)}`; };
   // per test
   const tests = [...new Set(q.data.map(x => x.subject + '|' + x.topic))].filter(k => q.data.some(x => x.subject + '|' + x.topic === k && byQ.has(x.id)))
     .sort((m, n) => cmpTr(testName(m), testName(n)));
