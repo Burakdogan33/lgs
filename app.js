@@ -475,10 +475,7 @@ async function startQuiz(title, list) {
   Object.keys(vocab).forEach(id => { if (subjOfQ(+id) === 'turkce') vocab[id] = vocab[id].slice(0, WARM_TR); });
   const meanings = poolBySubject([...(v.data || []), ...(pool.data || [])]);
   S.quiz = { title, list: ids, i: 0, sel: null, res: {}, vocab, meanings, warm: {}, vres: {}, lines, talk: {}, tried: {}, sents, sst: {}, sentPool: [...new Set((sp.data || []).map(x => x.en))] };
-  // First time a unit's test is opened: show its phrase cards before the questions
-  const topics = new Set(list.map(q => q.topic));
-  const unit = (S.patterns || []).find(p => p.topics?.some(t => topics.has(t)))?.unit;
-  if (unit && !localStorage.getItem('lgs-kalip-' + unit)) return startPatterns(unit, renderQuestion);
+  // Phrase cards no longer run before tests (burak 2026-12-07: too slow); still optional from home
   renderQuestion();
 }
 
