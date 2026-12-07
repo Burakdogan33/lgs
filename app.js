@@ -5,9 +5,9 @@ const who = document.getElementById('who');
 const toastEl = document.getElementById('toast');
 const SUBJECTS = { ingilizce: 'İngilizce', turkce: 'Türkçe', paragraf: 'Paragraf' };
 // Turkish-language subjects: step-by-step help instead of dialogue help
-// Subjects whose tests burak opens per day in Yönetim > Bugün açık testler (Turkish grammar stays open)
-const GATED = ['ingilizce', 'paragraf'];
-const PUB_TARGET = { ingilizce: 2, paragraf: null };
+// Subjects whose tests burak opens per day in Yönetim > Bugün açık testler (all of them since 2026-12-07)
+const GATED = ['ingilizce', 'turkce', 'paragraf'];
+const PUB_TARGET = { ingilizce: 2, turkce: null, paragraf: null };
 const trLike = q => q.subject === 'turkce' || q.subject === 'paragraf';
 const L = ['A', 'B', 'C', 'D'];
 
@@ -758,7 +758,7 @@ async function adminPublish(pane) {
   </div>`;
   };
   pane.innerHTML = `<div class="stack"><div class="card"><h2 style="margin:0 0 6px">${fmtDay(day)}</h2>
-    <p class="small muted">Efe İngilizce ve Paragrafta bugün yalnızca işaretlediğin testleri görür. Seçim sadece bugün için geçerli, yarın yeniden seçersin. Türkçe testler hep açık.</p></div>
+    <p class="small muted">Efe her derste bugün yalnızca işaretlediğin testleri görür. Seçim sadece bugün için geçerli, yarın yeniden seçersin.</p></div>
     ${GATED.map(section).join('')}</div>`;
   pane.querySelectorAll('[data-pub]').forEach(cb => cb.onchange = async () => {
     cb.disabled = true;
