@@ -47,6 +47,8 @@ function byUnit(subject, topics) {
   topics.forEach(t => { const u = S.units?.get(subject + '|' + t) || null; if (!g.has(u)) g.set(u, []); g.get(u).push(t); });
   return [...g.entries()].sort((a, b) => a[0] == null ? 1 : b[0] == null ? -1 : cmpTr(a[0], b[0]));
 }
+// Topics stay unique app-wide, so later units store "Ünite N - <folder test name>"; under a unit header the prefix is hidden
+const tName = t => t.replace(/^Ünite \d+ - /, '');
 const unitHead = (u, groups) => groups.length > 1 || u ? `<h3 class="unit">${esc(u || 'Diğer testler')}</h3>` : '';
 
 /* ---------- daily goal ---------- */
@@ -187,7 +189,7 @@ function renderHome() {
         const tq = sq.filter(q => q.topic === t), tb = bar(tq);
         const done = tq.filter(q => status(q) !== 'new').length;
         const label = done === tq.length ? `${tb.c.o}/${tq.length} doğru` : done ? `${done}/${tq.length} çözüldü` : `${tq.length} soru`;
-        return `<button class="row" data-subj="${key}" data-topic="${esc(t)}"><div class="rtop"><span class="rname">${esc(t)}</span><span class="n">${label}</span></div>${tb.html}</button>`;
+        return `<button class="row" data-subj="${key}" data-topic="${esc(t)}"><div class="rtop"><span class="rname">${esc(tName(t))}</span><span class="n">${label}</span></div>${tb.html}</button>`;
       }).join('')).join('') : '<p class="muted">Bu derste henüz soru yok.</p>'}
     </section>`;
   }).join('');
@@ -716,7 +718,7 @@ async function adminPublish(pane) {
     ${n > 2 ? `<p class="small" style="color:var(--bad)">Bugün ${n} test açık (hedef 2).</p>` : `<p class="small"><b>${n}/2</b> test açık.</p>`}
     ${topics.length ? byUnit('ingilizce', topics).map(([u, ts], _, groups) => unitHead(u, groups) + ts.map(t => { const tq = all.filter(q => q.topic === t);
       return `<label class="row pub"><input type="checkbox" data-pub="${esc(t)}" ${on.has(t) ? 'checked' : ''}>
-        <span class="rname">${esc(t)}</span><span class="n">${tq.length} soru · ${fmtDay(tq[0].day).replace(/ \S+$/, '')}</span></label>`; }).join('')).join('')
+        <span class="rname">${esc(tName(t))}</span><span class="n">${tq.length} soru · ${fmtDay(tq[0].day).replace(/ \S+$/, '')}</span></label>`; }).join('')).join('')
       : '<p class="muted">Henüz İngilizce test yok.</p>'}
   </div>`;
   pane.querySelectorAll('[data-pub]').forEach(cb => cb.onchange = async () => {
