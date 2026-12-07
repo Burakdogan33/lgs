@@ -725,6 +725,7 @@ async function renderAdmin() {
     <h1>Yönetim</h1>
     <div class="tabs" role="group">
       <button data-t="yayin" aria-pressed="${t === 'yayin'}">Bugün açık testler</button>
+      <button data-t="efe" aria-pressed="${t === 'efe'}">Efe'nin çalışması</button>
       <button data-t="ekle" aria-pressed="${t === 'ekle'}">Soru ekle</button>
       <button data-t="cevap" aria-pressed="${t === 'cevap'}">Cevap anahtarı</button>
       <button data-t="ilerleme" aria-pressed="${t === 'ilerleme'}">İlerleme</button>
@@ -735,7 +736,7 @@ async function renderAdmin() {
   document.getElementById('back').onclick = async () => { await loadQuestions(); renderHome(); };
   app.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { S.adminTab = b.dataset.t; renderAdmin(); });
   const pane = document.getElementById('pane');
-  if (t === 'yayin') adminPublish(pane); else if (t === 'ekle') adminAdd(pane); else if (t === 'cevap') adminKey(pane); else if (t === 'rapor') adminReport(pane); else adminProgress(pane);
+  if (t === 'yayin') adminPublish(pane); else if (t === 'efe') adminStudent(pane); else if (t === 'ekle') adminAdd(pane); else if (t === 'cevap') adminKey(pane); else if (t === 'rapor') adminReport(pane); else adminProgress(pane);
 }
 
 // Which English tests the student can open today (rows in published_tests for today's date)
@@ -1029,6 +1030,65 @@ async function adminReport(pane) {
       <p class="small" style="margin-top:12px">Yanlış defterinde şu an <b>${openWrong}</b> soru var.</p></div>`;
   }).join('');
   pane.innerHTML = `<p class="muted small">Son 7 gün: ${range}</p>` + (cards || '<div class="card"><p class="muted">Bu hafta hiç çalışma yok. Kardeşin kaydolup soru çözünce burada görünür.</p></div>');
+}
+
+// burak 2026-12-07: today's summary + per-test results of a student (first try / with hint / wrong)
+async function adminStudent(pane) {
+  const [p, a, q, va, ma] = await Promise.all([
+    sb.from('profiles').select('id,display_name,role'),
+    sb.from('attempts').select('user_id,question_id,chosen,created_at').order('created_at').limit(20000),
+    sb.from('questions').select('id,subject,topic,answer').order('id'),
+    sb.from('vocab_attempts').select('user_id,correct,created_at').limit(20000),
+    sb.from('metro_attempts').select('user_id,correct,created_at').limit(20000)
+  ]);
+  if (p.error || a.error || q.error) { pane.innerHTML = '<p>Veriler okunamadı.</p>'; return; }
+  const students = p.data.filter(x => x.role === 'student').sort((x, y) => (/^efe$/i.test(y.display_name) ? 1 : 0) - (/^efe$/i.test(x.display_name) ? 1 : 0));
+  if (!students.length) { pane.innerHTML = '<div class="card"><p class="muted">Henüz öğrenci hesabı yok.</p></div>'; return; }
+  const sid = S.adminStudent && students.some(x => x.id === S.adminStudent) ? S.adminStudent : students[0].id;
+  const qm = new Map(q.data.map(x => [x.id, x]));
+  const mine = a.data.filter(x => x.user_id === sid && qm.has(x.question_id));
+  const today = todayStr(), isToday = x => dayKey(x.created_at) === today;
+  // per question: attempts in order → 'o' first try right, 'h' right after a wrong try, 'x' still wrong, 'w' no key yet
+  const byQ = new Map(); mine.forEach(x => { (byQ.get(x.question_id) || byQ.set(x.question_id, []).get(x.question_id)).push(x); });
+  const verdict = (qq, list) => qq.answer == null ? 'w' : list[0].chosen === qq.answer ? 'o' : list.some(x => x.chosen === qq.answer) ? 'h' : 'x';
+  const count = vs => ({ o: vs.filter(v => v === 'o').length, h: vs.filter(v => v === 'h').length, x: vs.filter(v => v === 'x').length });
+  // today
+  const todayQ = [...new Set(mine.filter(isToday).map(x => x.question_id))];
+  const tv = count(todayQ.map(id => verdict(qm.get(id), byQ.get(id))));
+  const todayTests = [...new Set(todayQ.map(id => { const qq = qm.get(id); return qq.subject + '|' + qq.topic; }))];
+  const acts = [...mine, ...(va.data || []).filter(x => x.user_id === sid), ...(ma.data || []).filter(x => x.user_id === sid)].filter(isToday).map(x => new Date(x.created_at).getTime()).sort((m, n) => m - n);
+  let ms = 0; for (let i = 1; i < acts.length; i++) { const g = acts[i] - acts[i - 1]; if (g <= 10 * 60000) ms += g; } // pauses over 10 min don't count
+  const mins = Math.round(ms / 60000);
+  const mt = (ma.data || []).filter(x => x.user_id === sid && isToday(x)), mok = mt.filter(x => x.correct).length;
+  const vt = (va.data || []).filter(x => x.user_id === sid && isToday(x)), vok = vt.filter(x => x.correct).length;
+  const fmtT = t => new Date(t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  const testName = k => { const [sj, tp] = k.split('|'); return `${SUBJECTS[sj] || sj} · ${tName(tp)}`; };
+  // per test
+  const tests = [...new Set(q.data.map(x => x.subject + '|' + x.topic))].filter(k => q.data.some(x => x.subject + '|' + x.topic === k && byQ.has(x.id)))
+    .sort((m, n) => cmpTr(testName(m), testName(n)));
+  const testCards = tests.map(k => {
+    const qs = q.data.filter(x => x.subject + '|' + x.topic === k);
+    const vs = qs.map(x => byQ.has(x.id) ? verdict(x, byQ.get(x.id)) : '');
+    const c = count(vs), done = vs.filter(Boolean).length, pts = c.o + c.h / 2;
+    const last = Math.max(...qs.filter(x => byQ.has(x.id)).map(x => new Date(byQ.get(x.id).at(-1).created_at).getTime()));
+    return `<div class="row" style="cursor:default"><div class="rtop"><span class="rname">${esc(testName(k))}</span><span class="n">${done}/${qs.length} çözüldü · puan ${Math.round(pts / qs.length * 100)}</span></div>
+      <div class="qgrid">${vs.map((v, i) => `<span class="${v}" title="${i + 1}. soru: ${{ o: 'ilk denemede doğru', h: 'ipucuyla doğru', x: 'yanlış', w: 'cevap anahtarı yok', '': 'çözülmedi' }[v]}">${i + 1}</span>`).join('')}</div>
+      <p class="small muted" style="margin:4px 0 0">İlk denemede ${c.o} · ipucuyla ${c.h} · yanlış ${c.x} · son çalışma ${new Date(last).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</p></div>`;
+  }).join('');
+  pane.innerHTML = `<div class="stack">
+    ${students.length > 1 ? `<div class="card"><label class="small">Öğrenci <select id="stSel">${students.map(x => `<option value="${x.id}" ${x.id === sid ? 'selected' : ''}>${esc(x.display_name)}</option>`).join('')}</select></label></div>` : ''}
+    <div class="card"><h2 style="margin:0 0 6px">Bugün · ${fmtDay(today)}</h2>
+      ${todayQ.length || acts.length ? `<div class="score"><div class="w"><b>${todayQ.length}</b>soru</div><div class="o"><b>${tv.o}</b>ilk denemede</div><div class="w"><b>${tv.h}</b>ipucuyla</div><div class="x"><b>${tv.x}</b>yanlış</div></div>
+      <p class="small">Çalışma süresi yaklaşık <b>${mins} dk</b>${acts.length ? ` (${fmtT(acts[0])} – ${fmtT(acts.at(-1))})` : ''}. 10 dakikadan uzun aralar sayılmadı.</p>
+      ${todayTests.length ? `<p class="small">Çözdüğü testler: ${todayTests.map(k => `<b>${esc(testName(k))}</b>`).join(', ')}</p>` : ''}
+      <p class="small">Kelime ısınması: ${vt.length ? `${vt.length} cevaptan ${vok} doğru` : 'yok'} · Metro: ${mt.length ? `${mt.length} cevaptan ${mok} doğru` : 'yok'}</p>`
+      : '<p class="muted">Bugün henüz çalışmadı.</p>'}
+    </div>
+    <div class="card"><h2 style="margin:0 0 6px">Testlere göre</h2>
+      <p class="small muted">Kutular soruları gösterir. <b style="color:var(--ok)">Yeşil</b>: ilk denemede doğru, <b style="color:var(--wait)">sarı</b>: ipucundan sonra doğru, <b style="color:var(--bad)">kırmızı</b>: yanlış, boş: çözmedi. Puanda ipucuyla doğru yarım sayılır.</p>
+      ${testCards || '<p class="muted">Henüz test çözmedi.</p>'}
+    </div></div>`;
+  const sel = document.getElementById('stSel'); if (sel) sel.onchange = () => { S.adminStudent = sel.value; adminStudent(pane); };
 }
 
 /* ---------- boot ---------- */
