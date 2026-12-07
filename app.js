@@ -33,8 +33,21 @@ async function loadQuestions() {
   const admin = S.profile?.role === 'admin';
   S.questions = admin || !S.published ? S.allQuestions
     : S.allQuestions.filter(q => q.subject !== 'ingilizce' || S.published.has(q.subject + '|' + q.topic));
-  await Promise.all([loadVocabStats(), loadGoal(), loadMetro()]);
+  await Promise.all([loadVocabStats(), loadGoal(), loadMetro(), loadUnits()]);
 }
+// Units (burak 2026-12-07: "ünite ünite gideceğim"): table test_units(subject, topic, unit) groups tests on home and in Yönetim
+async function loadUnits() {
+  const { data, error } = await sb.from('test_units').select('subject,topic,unit');
+  S.units = new Map(error ? [] : (data || []).map(r => [r.subject + '|' + r.topic, r.unit]));
+}
+const cmpTr = (a, b) => a.localeCompare(b, 'tr', { numeric: true });
+// [[unit|null, topics[]], ...] in unit order; tests without a unit come last
+function byUnit(subject, topics) {
+  const g = new Map();
+  topics.forEach(t => { const u = S.units?.get(subject + '|' + t) || null; if (!g.has(u)) g.set(u, []); g.get(u).push(t); });
+  return [...g.entries()].sort((a, b) => a[0] == null ? 1 : b[0] == null ? -1 : cmpTr(a[0], b[0]));
+}
+const unitHead = (u, groups) => groups.length > 1 || u ? `<h3 class="unit">${esc(u || 'Diğer testler')}</h3>` : '';
 
 /* ---------- daily goal ---------- */
 // Daily goals per subject (null = no goal yet). burak: 20 is for English.
@@ -170,12 +183,12 @@ function renderHome() {
     const topics = [...new Set(sq.map(q => q.topic))].sort((a, b) => a.localeCompare(b, 'tr', { numeric: true }));
     const b = bar(sq);
     return `<section class="card subj"><h2>${name}<span>${topics.length} test · ${sq.length} soru</span></h2>
-      ${topics.length ? topics.map(t => {
+      ${topics.length ? byUnit(key, topics).map(([u, ts], _, groups) => unitHead(u, groups) + ts.map(t => {
         const tq = sq.filter(q => q.topic === t), tb = bar(tq);
         const done = tq.filter(q => status(q) !== 'new').length;
         const label = done === tq.length ? `${tb.c.o}/${tq.length} doğru` : done ? `${done}/${tq.length} çözüldü` : `${tq.length} soru`;
         return `<button class="row" data-subj="${key}" data-topic="${esc(t)}"><div class="rtop"><span class="rname">${esc(t)}</span><span class="n">${label}</span></div>${tb.html}</button>`;
-      }).join('') : '<p class="muted">Bu derste henüz soru yok.</p>'}
+      }).join('')).join('') : '<p class="muted">Bu derste henüz soru yok.</p>'}
     </section>`;
   }).join('');
 
@@ -701,9 +714,9 @@ async function adminPublish(pane) {
     <h2 style="margin:0 0 6px">${fmtDay(day)}</h2>
     <p class="small muted">Efe İngilizcede bugün yalnızca işaretlediğin testleri görür. Seçim sadece bugün için geçerli, yarın yeniden seçersin. Türkçe testler hep açık.</p>
     ${n > 2 ? `<p class="small" style="color:var(--bad)">Bugün ${n} test açık (hedef 2).</p>` : `<p class="small"><b>${n}/2</b> test açık.</p>`}
-    ${topics.length ? topics.map(t => { const tq = all.filter(q => q.topic === t);
+    ${topics.length ? byUnit('ingilizce', topics).map(([u, ts], _, groups) => unitHead(u, groups) + ts.map(t => { const tq = all.filter(q => q.topic === t);
       return `<label class="row pub"><input type="checkbox" data-pub="${esc(t)}" ${on.has(t) ? 'checked' : ''}>
-        <span class="rname">${esc(t)}</span><span class="n">${tq.length} soru · ${fmtDay(tq[0].day).replace(/ \S+$/, '')}</span></label>`; }).join('')
+        <span class="rname">${esc(t)}</span><span class="n">${tq.length} soru · ${fmtDay(tq[0].day).replace(/ \S+$/, '')}</span></label>`; }).join('')).join('')
       : '<p class="muted">Henüz İngilizce test yok.</p>'}
   </div>`;
   pane.querySelectorAll('[data-pub]').forEach(cb => cb.onchange = async () => {

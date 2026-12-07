@@ -63,6 +63,7 @@ label{display:block;font-weight:600;margin:12px 0 4px}
 .subj h2 span{font:500 15px Barlow,sans-serif;color:var(--muted)}
 .row{display:block;width:100%;text-align:left;background:transparent;border:0;border-top:1px dashed var(--line);padding:10px 2px;color:var(--ink);font:inherit;cursor:pointer}
 .row:hover .rname{color:var(--form)}
+.unit{margin:14px 0 2px;font:600 13px Barlow,sans-serif;color:var(--muted)}
 .rtop{display:flex;justify-content:space-between;gap:10px;font-weight:600}
 .rtop .n{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:500;white-space:nowrap}
 .bar{display:flex;height:8px;border-radius:4px;background:var(--formsoft);overflow:hidden;margin-top:6px}

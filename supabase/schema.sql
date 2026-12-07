@@ -263,3 +263,15 @@ create policy published_read on public.published_tests for select to authenticat
 drop policy if exists published_admin on public.published_tests;
 create policy published_admin on public.published_tests for all to authenticated using (public.is_admin()) with check (public.is_admin());
 grant select, insert, update, delete on public.published_tests to authenticated;
+
+-- Units: groups tests by MEB unit on home and in Yönetim (burak 2026-12-07)
+create table if not exists public.test_units (
+  subject text not null, topic text not null, unit text not null,
+  primary key (subject, topic)
+);
+alter table public.test_units enable row level security;
+drop policy if exists units_read on public.test_units;
+create policy units_read on public.test_units for select to authenticated using (true);
+drop policy if exists units_admin on public.test_units;
+create policy units_admin on public.test_units for all to authenticated using (public.is_admin()) with check (public.is_admin());
+grant select, insert, update, delete on public.test_units to authenticated;
