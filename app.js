@@ -565,7 +565,7 @@ function renderStem(q) {
     <div class="sheet-head"><span>${esc(SUBJECTS[q.subject])} · ${esc(q.topic)}</span><span>${z.i + 1}/${z.list.length}</span></div>
     <p class="talkq" style="margin-top:16px">Önce soruyu oku. Metinde neyi arayacağını bil.</p>
     <blockquote class="quote stem">${esc(q.prompt)}</blockquote>
-    <p class="small muted">Şimdi metni bu soruyu aklında tutarak oku.</p>
+    <p class="small muted" style="margin:8px 16px 0">Şimdi metni bu soruyu aklında tutarak oku.</p>
     <div class="sheet-foot">
       <button class="btn ghost" id="quit">Ana sayfa</button>
       <button class="btn" id="showFull">Metni ve şıkları göster</button>
