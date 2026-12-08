@@ -255,7 +255,7 @@ function renderHome() {
   app.querySelectorAll('[data-topic]').forEach(r => r.onclick = () => {
     const tq = qs.filter(q => q.subject === r.dataset.subj && q.topic === r.dataset.topic);
     const fresh = tq.filter(q => status(q) === 'new');
-    startQuiz(`${SUBJECTS[r.dataset.subj]} · ${r.dataset.topic}`, fresh.length ? fresh : tq);
+    startQuiz(`${SUBJECTS[r.dataset.subj]} · ${r.dataset.topic}`, fresh.length ? fresh : tq, { pre: true });
   });
 }
 
@@ -397,7 +397,7 @@ function renderMetroEnd() {
 }
 
 /* ---------- quiz ---------- */
-async function startQuiz(title, list) {
+async function startQuiz(title, list, opt = {}) {
   if (!list.length) return toast('Burada çözülecek soru yok.');
   const ids = list.map(q => q.id);
   const [v, pool, ln, sn, sp] = await Promise.all([
@@ -417,6 +417,13 @@ async function startQuiz(title, list) {
   Object.keys(vocab).forEach(id => { if (subjOfQ(+id) === 'turkce') vocab[id] = vocab[id].slice(0, WARM_TR); });
   const meanings = poolBySubject([...(v.data || []), ...(pool.data || [])]);
   S.quiz = { title, list: ids, i: 0, sel: null, res: {}, vocab, meanings, warm: {}, vres: {}, lines, talk: {}, tried: {}, skip: {}, sents, sst: {}, sentPool: [...new Set((sp.data || []).map(x => x.en))] };
+  // English (burak 2026-12-08): no warm-up before each question; one block before the test instead
+  const eng = list.every(q => q.subject === 'ingilizce');
+  S.quiz.noWarm = eng;
+  if (eng && opt.pre) {
+    const pre = await buildPre(list, vocab, sents);
+    if (pre) { S.quiz.pre = pre; return renderPre(); }
+  }
   renderQuestion();
 }
 
@@ -443,6 +450,73 @@ function choicesFor(w, z) {
   const pool = z.meanings[subjOfQ(w.question_id) || 'ingilizce'] || [];
   const others = shuffle(pool.filter(m => m !== w.meaning)).slice(0, 3);
   return shuffle([w.meaning, ...others]);
+}
+
+// Pre-test block for an English test: 20 words + 10 sentences, from this test first, then the rest of its unit
+const PRE_WORDS = 20, PRE_SENTS = 10;
+const preKey = topic => `lgs-pre-${S.user?.id}-${topic}-${todayStr()}`;
+async function buildPre(list, vocab, sents) {
+  const topic = list[0].topic;
+  if (localStorage.getItem(preKey(topic))) return null; // already done today for this test
+  const unit = S.units?.get('ingilizce|' + topic);
+  const unitIds = (S.allQuestions || S.questions).filter(q => q.subject === 'ingilizce' && q.topic !== topic && unit && S.units.get('ingilizce|' + q.topic) === unit).map(q => q.id);
+  const testIds = new Set((S.allQuestions || S.questions).filter(q => q.subject === 'ingilizce' && q.topic === topic).map(q => q.id));
+  const seen = new Set(), pick = (arr, n, key) => { const out = []; for (const x of arr) { const k = key(x); if (out.length >= n) break; if (!seen.has(k)) { seen.add(k); out.push(x); } } return out; };
+  const allV = S.vocabAll || [];
+  const own = shuffle(allV.filter(w => testIds.has(w.question_id))), rest = shuffle(allV.filter(w => unitIds.includes(w.question_id)));
+  const words = pick([...own, ...rest], PRE_WORDS, w => w.word.toLowerCase());
+  let unitS = [];
+  if (unitIds.length) { const { data } = await sb.from('sentences').select('id,question_id,tr,en').in('question_id', unitIds); unitS = data || []; }
+  const { data: ownS } = await sb.from('sentences').select('id,question_id,tr,en').in('question_id', [...testIds]);
+  seen.clear();
+  const sl = pick([...shuffle(ownS || []), ...shuffle(unitS)], PRE_SENTS, x => x.en);
+  if (!words.length && !sl.length) return null;
+  return { topic, words, sents: sl, sentAll: [...new Set([...(ownS || []), ...unitS].map(x => x.en))], phase: words.length ? 'w' : 's', i: 0, pick: null, choices: null, wres: [], sres: [] };
+}
+function renderPre() {
+  const z = S.quiz, P = z.pre, isW = P.phase === 'w', items = isW ? P.words : P.sents, it = items[P.i];
+  const lastItem = P.i === items.length - 1;
+  if (!P.choices) {
+    if (isW) P.choices = choicesFor(it, z);
+    else {
+      const others = shuffle(P.sentAll.filter(e => e !== it.en));
+      const more = shuffle((z.sentPool || []).filter(e => e !== it.en && !others.includes(e)));
+      P.choices = shuffle([it.en, ...[...others, ...more].slice(0, 3)]);
+    }
+  }
+  const done = P.pick != null, right = isW ? it.meaning : it.en, ok = done && P.choices[P.pick] === right;
+  const res = isW ? P.wres : P.sres;
+  app.innerHTML = `
+  <article class="sheet warm">
+    <div class="sheet-head"><span>Teste hazırlık · ${isW ? 'kelimeler' : 'cümleler'}</span><span>${P.i + 1}/${items.length}</span></div>
+    <div class="track" aria-hidden="true">${items.map((x, k) => `<span class="${res[k] == null ? '' : res[k] ? 'o' : 'x'} ${k === P.i ? 'cur' : ''}"></span>`).join('')}</div>
+    ${isW ? `<div class="word">${esc(it.word)}</div><p class="muted small" style="text-align:center;margin:0 16px 10px">Anlamı hangisi?</p>`
+          : `<p class="talkq" style="margin-top:16px">Bu cümlenin İngilizcesi hangisi?</p><blockquote class="quote">${esc(it.tr)}</blockquote>`}
+    <div class="opts">${P.choices.map((m, k) => {
+      const cls = !done ? '' : m === right ? 'right' : k === P.pick ? 'wrong' : '';
+      return `<button class="opt ${cls}" data-k="${k}" ${done ? 'disabled' : ''}><span class="bub">${L[k]}</span><span>${esc(m)}</span></button>`;
+    }).join('')}</div>
+    ${done && !isW ? `<div class="verdict ${ok ? 'ok' : 'bad'}"><b>${ok ? 'Doğru!' : 'Olmadı.'}</b><p>${ok ? esc(it.en) : `Doğrusu: ${esc(it.en)}`}</p></div>` : ''}
+    <div class="sheet-foot">
+      <button class="btn ghost" id="quit">Ana sayfa</button>
+      ${done ? `<button class="btn" id="pnext">${!lastItem ? (isW ? 'Sonraki kelime' : 'Sonraki cümle') : isW && P.sents.length ? 'Cümlelere geç' : 'Teste başla'}</button>` : ''}
+    </div>
+  </article>`;
+  app.querySelectorAll('.opt:not(:disabled)').forEach(b => b.onclick = () => {
+    P.pick = +b.dataset.k; res[P.i] = P.choices[P.pick] === right;
+    if (isW) { z.vres[it.id] = res[P.i]; logWord(it, res[P.i]); }
+    renderPre();
+  });
+  document.getElementById('quit').onclick = () => renderHome();
+  const nx = document.getElementById('pnext');
+  if (nx) nx.onclick = () => {
+    P.pick = null; P.choices = null;
+    if (!lastItem) P.i++;
+    else if (isW && P.sents.length) { P.phase = 's'; P.i = 0; }
+    else { localStorage.setItem(preKey(P.topic), '1'); delete z.pre; return renderQuestion(); }
+    renderPre();
+  };
+  window.scrollTo({ top: 0 });
 }
 
 function renderWarm(q) {
@@ -485,8 +559,8 @@ function renderWarm(q) {
 function renderQuestion() {
   const z = S.quiz, q = S.questions.find(x => x.id === z.list[z.i]);
   const r = z.res[q.id];
-  if (!r && z.vocab[q.id]?.length && z.warm[q.id]?.i !== 'done') return renderWarm(q);
-  if (!r && z.sents[q.id]?.length && !z.sst[q.id]?.done) return renderSent(q);
+  if (!r && !z.noWarm && z.vocab[q.id]?.length && z.warm[q.id]?.i !== 'done') return renderWarm(q);
+  if (!r && !z.noWarm && z.sents[q.id]?.length && !z.sst[q.id]?.done) return renderSent(q);
   // Paragraf (burak 2026-12-07): first only the question stem (stored in prompt), then the full text and options
   if (!r && q.subject === 'paragraf' && q.prompt && !(z.stem ||= {})[q.id]) return renderStem(q);
   const track = z.list.map((id, k) => {
