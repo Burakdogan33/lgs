@@ -431,8 +431,11 @@ const WARM_TR = 1; // Türkçe kural ısınması: soru başına kaç kural
 function goTo(k) { const z = S.quiz; z.i = k; z.sel = null; renderQuestion(); }
 function skipQ(q) { const z = S.quiz; z.skip[q.id] = true; nextQ(); }
 function nextQ() { const z = S.quiz; if (z.i < z.list.length - 1) goTo(z.i + 1); else renderSummary(); }
-const skipBtn = () => `<button class="btn ghost" id="skip">Boş bırak</button>`;
-function bindSkip(q) { const b = document.getElementById('skip'); if (b) b.onclick = () => skipQ(q); }
+const skipBtn = () => `${S.quiz.i > 0 ? `<button class="btn ghost" id="prevq">◀ Önceki</button>` : ''}<button class="btn ghost" id="skip">Boş bırak</button>`;
+function bindSkip(q) {
+  const b = document.getElementById('skip'); if (b) b.onclick = () => skipQ(q);
+  const p = document.getElementById('prevq'); if (p) p.onclick = () => goTo(S.quiz.i - 1);
+}
 const isTr = w => subjOfQ(w.question_id) === 'turkce';
 // Distractors: other meanings from the same subject's lists, shuffled
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -519,8 +522,7 @@ function renderQuestion() {
     ${verdict}
     <div class="sheet-foot">
       <button class="btn ghost" id="quit">Ana sayfa</button>
-      ${prevBtn}
-      ${!r ? skipBtn() : ''}
+      ${!r ? skipBtn() : prevBtn}
       ${talkDue ? `<button class="btn" id="talk">${trLike(q) ? 'Adım adım çözelim' : 'Konuşmaları anlayalım'} (${z.lines[q.id].length})</button>`
         : r?.pending ? `<button class="btn" id="retry">Tekrar dene</button>`
         : r ? `<button class="btn" id="next">${last ? (blanks ? 'Testi bitir' : 'Sonucu gör') : 'Sonraki soru'}</button>`
