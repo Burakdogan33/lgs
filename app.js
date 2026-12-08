@@ -416,7 +416,7 @@ async function startQuiz(title, list) {
   // Turkish: burak wants a single rule question per question
   Object.keys(vocab).forEach(id => { if (subjOfQ(+id) === 'turkce') vocab[id] = vocab[id].slice(0, WARM_TR); });
   const meanings = poolBySubject([...(v.data || []), ...(pool.data || [])]);
-  S.quiz = { title, list: ids, i: 0, sel: null, res: {}, vocab, meanings, warm: {}, vres: {}, lines, talk: {}, tried: {}, sents, sst: {}, sentPool: [...new Set((sp.data || []).map(x => x.en))] };
+  S.quiz = { title, list: ids, i: 0, sel: null, res: {}, vocab, meanings, warm: {}, vres: {}, lines, talk: {}, tried: {}, skip: {}, sents, sst: {}, sentPool: [...new Set((sp.data || []).map(x => x.en))] };
   renderQuestion();
 }
 
@@ -427,6 +427,12 @@ function poolBySubject(rows) {
   return Object.fromEntries(Object.entries(by).map(([k, set]) => [k, [...set]]));
 }
 const WARM_TR = 1; // Türkçe kural ısınması: soru başına kaç kural
+// Navigation inside a test (burak 2026-12-08): jump between questions, leave one blank (blank stays blank, not wrong)
+function goTo(k) { const z = S.quiz; z.i = k; z.sel = null; renderQuestion(); }
+function skipQ(q) { const z = S.quiz; z.skip[q.id] = true; nextQ(); }
+function nextQ() { const z = S.quiz; if (z.i < z.list.length - 1) goTo(z.i + 1); else renderSummary(); }
+const skipBtn = () => `<button class="btn ghost" id="skip">Boş bırak</button>`;
+function bindSkip(q) { const b = document.getElementById('skip'); if (b) b.onclick = () => skipQ(q); }
 const isTr = w => subjOfQ(w.question_id) === 'turkce';
 // Distractors: other meanings from the same subject's lists, shuffled
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -455,6 +461,7 @@ function renderWarm(q) {
     }).join('')}</div>
     <div class="sheet-foot">
       <button class="btn ghost" id="quit">Ana sayfa</button>
+      ${skipBtn()}
       ${done ? `<button class="btn" id="wnext">${lastWord ? (z.sents[q.id]?.length ? 'Cümle çevirisine geç' : 'Soruya geç') : 'Sonraki kelime'}</button>` : ''}
     </div>
   </article>`;
@@ -468,6 +475,7 @@ function renderWarm(q) {
   document.getElementById('quit').onclick = () => renderHome();
   const nx = document.getElementById('wnext');
   if (nx) nx.onclick = () => { if (lastWord) st.i = 'done'; else { st.i++; st.picked = null; st.choices = null; } renderQuestion(); };
+  bindSkip(q);
   window.scrollTo({ top: 0 });
 }
 
@@ -480,8 +488,8 @@ function renderQuestion() {
   if (!r && q.subject === 'paragraf' && q.prompt && !(z.stem ||= {})[q.id]) return renderStem(q);
   const track = z.list.map((id, k) => {
     const rr = z.res[id];
-    const cls = rr ? (rr.correct == null ? 'w' : rr.correct ? 'o' : 'x') : '';
-    return `<span class="${cls} ${k === z.i ? 'cur' : ''}"></span>`;
+    const cls = rr ? (rr.correct == null ? 'w' : rr.correct ? 'o' : 'x') : z.skip[id] ? 's' : '';
+    return `<button class="${cls} ${k === z.i ? 'cur' : ''}" data-go="${k}" title="${k + 1}. soru${!rr && z.skip[id] ? ' (boş)' : ''}"></button>`;
   }).join('');
   const imgOnly = isImageOnly(q);
   const tried = z.tried[q.id];
@@ -499,19 +507,23 @@ function renderQuestion() {
     else verdict = `<div class="verdict ${r.correct ? 'ok' : 'bad'}"><b>${r.correct ? (tried != null ? 'Doğru! İpuçlarıyla buldun.' : 'Doğru!') : `${tried != null ? 'Yine yanlış.' : 'Yanlış.'} Doğru cevap ${L[r.answer]}.`}</b>${r.explanation ? `<p>${esc(r.explanation)}</p>` : ''}${!r.correct && z.vocab[q.id]?.length ? `<p class="small">${trLike(q) ? 'Kuralları bir daha oku:' : 'Bu sorunun kelimelerine bir daha bak:'}</p><div class="chips">${z.vocab[q.id].map(w => `<span>${esc(w.word)} = ${esc(w.meaning)}</span>`).join('')}</div>` : ''}</div>`;
   }
   const last = z.i === z.list.length - 1;
+  const blanks = z.list.filter(id => !z.res[id]).length;
+  const prevBtn = z.i > 0 ? `<button class="btn ghost" id="prev">◀ Önceki</button>` : '';
   const talkDue = r && r.pending && z.lines[q.id]?.length && !z.talk[q.id]?.done;
   app.innerHTML = `
   <article class="sheet">
     <div class="sheet-head"><span>${esc(SUBJECTS[q.subject])} · ${esc(q.topic)}</span><span>${z.i + 1}/${z.list.length}</span></div>
-    <div class="track" aria-hidden="true">${track}</div>
+    <div class="track nav">${track}</div>
     <div class="q">${q.subject === 'paragraf' && q.image_url ? '' : esc(q.prompt)}${q.image_url ? `<img src="${esc(q.image_url)}" alt="Soru ${z.i + 1}">` : ''}</div>
     <div class="opts ${imgOnly ? 'only' : ''}">${opts}</div>
     ${verdict}
     <div class="sheet-foot">
       <button class="btn ghost" id="quit">Ana sayfa</button>
+      ${prevBtn}
+      ${!r ? skipBtn() : ''}
       ${talkDue ? `<button class="btn" id="talk">${trLike(q) ? 'Adım adım çözelim' : 'Konuşmaları anlayalım'} (${z.lines[q.id].length})</button>`
         : r?.pending ? `<button class="btn" id="retry">Tekrar dene</button>`
-        : r ? `<button class="btn" id="next">${last ? 'Sonucu gör' : 'Sonraki soru'}</button>`
+        : r ? `<button class="btn" id="next">${last ? (blanks ? 'Testi bitir' : 'Sonucu gör') : 'Sonraki soru'}</button>`
           : `<button class="btn" id="submit" ${z.sel == null ? 'disabled' : ''}>İşaretle</button>`}
     </div>
   </article>`;
@@ -524,13 +536,18 @@ function renderQuestion() {
     const { data, error } = await sb.rpc('submit_answer', { q_id: q.id, choice: z.sel, reveal });
     if (error) { sub.disabled = false; return toast('Kaydedilemedi: ' + error.message); }
     const pending = data.correct === false && data.answer == null;
+    delete z.skip[q.id];
     z.res[q.id] = { chosen: z.sel, answer: data.answer, correct: data.correct, explanation: data.explanation, hint: data.hint, pending };
     markSolved(q.id);
     q.last_chosen = z.sel; if (!pending) { q.answer = data.answer; q.explanation = data.explanation; }
     renderQuestion();
   };
   const nx = document.getElementById('next');
-  if (nx) nx.onclick = () => { if (last) renderSummary(); else { z.i++; z.sel = null; renderQuestion(); } };
+  if (nx) nx.onclick = nextQ;
+  const pv = document.getElementById('prev');
+  if (pv) pv.onclick = () => goTo(z.i - 1);
+  app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => goTo(+b.dataset.go));
+  bindSkip(q);
   const rt = document.getElementById('retry');
   if (rt) rt.onclick = () => { z.tried[q.id] = r.chosen; delete z.res[q.id]; z.sel = null; renderQuestion(); };
   const tk = document.getElementById('talk');
@@ -561,6 +578,7 @@ function renderSent(q) {
     ${done ? `<div class="verdict ${ok ? 'ok' : 'bad'}"><b>${ok ? 'Doğru!' : 'Olmadı.'}</b><p>${ok ? esc(s.en) : `Doğrusu: ${esc(s.en)}`}</p></div>` : ''}
     <div class="sheet-foot">
       <button class="btn ghost" id="quit">Ana sayfa</button>
+      ${skipBtn()}
       ${done ? `<button class="btn" id="snext">${last ? 'Soruya geç' : 'Sonraki cümle'}</button>` : ''}
     </div>
   </article>`;
@@ -568,6 +586,7 @@ function renderSent(q) {
   document.getElementById('quit').onclick = () => renderHome();
   const nx = document.getElementById('snext');
   if (nx) nx.onclick = () => { if (last) { st.done = true; renderQuestion(); } else { st.i++; st.pick = null; st.choices = null; renderSent(q); } };
+  bindSkip(q);
   window.scrollTo({ top: 0 });
 }
 
@@ -581,11 +600,13 @@ function renderStem(q) {
     <p class="small muted" style="margin:8px 16px 0">Şimdi metni bu soruyu aklında tutarak oku.</p>
     <div class="sheet-foot">
       <button class="btn ghost" id="quit">Ana sayfa</button>
+      ${skipBtn()}
       <button class="btn" id="showFull">Metni ve şıkları göster</button>
     </div>
   </article>`;
   document.getElementById('quit').onclick = () => renderHome();
   document.getElementById('showFull').onclick = () => { z.stem[q.id] = true; renderQuestion(); };
+  bindSkip(q);
   window.scrollTo({ top: 0 });
 }
 
@@ -620,17 +641,19 @@ function renderTalk(q) {
 function renderSummary() {
   const z = S.quiz, rs = Object.values(z.res);
   const o = rs.filter(r => r.correct === true).length, x = rs.filter(r => r.correct === false).length, w = rs.filter(r => r.correct == null).length;
+  const firstBlank = z.list.findIndex(id => !z.res[id]), b = z.list.filter(id => !z.res[id]).length;
   const vr = Object.values(z.vres), vo = vr.filter(Boolean).length;
   app.innerHTML = `
   <div class="card">
     <h1>${esc(z.title)}</h1>
-    <p class="muted">${rs.length} soru çözüldü.</p>
-    <div class="score"><div class="o"><b>${o}</b>doğru</div><div class="x"><b>${x}</b>yanlış</div><div class="w"><b>${w}</b>bekliyor</div></div>
+    <p class="muted">${z.list.length} sorudan ${rs.length} tanesi cevaplandı${b ? `, ${b} tanesi boş` : ''}.</p>
+    <div class="score"><div class="o"><b>${o}</b>doğru</div><div class="x"><b>${x}</b>yanlış</div><div class="s"><b>${b}</b>boş</div>${w ? `<div class="w"><b>${w}</b>bekliyor</div>` : ''}</div>
     ${vr.length ? `<p>Kelimeler: <b>${vr.length} kelimeden ${vo} tanesini</b> bildin.</p>` : ''}
     ${x ? '<p>Yanlışların ana sayfadaki "Yanlış defterim" bölümüne eklendi. Oradan tekrar çözebilirsin.</p>' : ''}
-    <div class="btns"><button class="btn" id="home">Ana sayfa</button></div>
+    <div class="btns">${b ? `<button class="btn" id="blank">Boş sorulara dön (${b})</button>` : ''}<button class="btn ${b ? 'ghost' : ''}" id="home">Ana sayfa</button></div>
   </div>`;
   document.getElementById('home').onclick = renderHome;
+  const bl = document.getElementById('blank'); if (bl) bl.onclick = () => goTo(firstBlank);
 }
 
 /* ---------- word review ---------- */
@@ -1072,7 +1095,7 @@ async function adminStudent(pane) {
     const c = count(vs), done = vs.filter(Boolean).length, pts = c.o + c.h / 2;
     const last = Math.max(...qs.filter(x => byQ.has(x.id)).map(x => new Date(byQ.get(x.id).at(-1).created_at).getTime()));
     return `<div class="row" style="cursor:default"><div class="rtop"><span class="rname">${esc(testName(k))}</span><span class="n">${done}/${qs.length} çözüldü · puan ${Math.round(pts / qs.length * 100)}</span></div>
-      <div class="qgrid">${vs.map((v, i) => `<span class="${v}" title="${i + 1}. soru: ${{ o: 'ilk denemede doğru', h: 'ipucuyla doğru', x: 'yanlış', w: 'cevap anahtarı yok', '': 'çözülmedi' }[v]}">${i + 1}</span>`).join('')}</div>
+      <div class="qgrid">${vs.map((v, i) => `<span class="${v}" title="${i + 1}. soru: ${{ o: 'ilk denemede doğru', h: 'ipucuyla doğru', x: 'yanlış', w: 'cevap anahtarı yok', '': 'boş' }[v]}">${i + 1}</span>`).join('')}</div>
       <p class="small muted" style="margin:4px 0 0">İlk denemede ${c.o} · ipucuyla ${c.h} · yanlış ${c.x} · son çalışma ${new Date(last).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</p></div>`;
   }).join('');
   pane.innerHTML = `<div class="stack">
@@ -1085,7 +1108,7 @@ async function adminStudent(pane) {
       : '<p class="muted">Bugün henüz çalışmadı.</p>'}
     </div>
     <div class="card"><h2 style="margin:0 0 6px">Testlere göre</h2>
-      <p class="small muted">Kutular soruları gösterir. <b style="color:var(--ok)">Yeşil</b>: ilk denemede doğru, <b style="color:var(--wait)">sarı</b>: ipucundan sonra doğru, <b style="color:var(--bad)">kırmızı</b>: yanlış, boş: çözmedi. Puanda ipucuyla doğru yarım sayılır.</p>
+      <p class="small muted">Kutular soruları gösterir. <b style="color:var(--ok)">Yeşil</b>: ilk denemede doğru, <b style="color:var(--wait)">sarı</b>: ipucundan sonra doğru, <b style="color:var(--bad)">kırmızı</b>: yanlış, boş: boş bıraktı ya da henüz açmadı. Puanda ipucuyla doğru yarım sayılır.</p>
       ${testCards || '<p class="muted">Henüz test çözmedi.</p>'}
     </div></div>`;
   const sel = document.getElementById('stSel'); if (sel) sel.onchange = () => { S.adminStudent = sel.value; adminStudent(pane); };
